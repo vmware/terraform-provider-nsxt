@@ -151,8 +151,8 @@ func resourceNsxtPolicyRouteControllerBgpNeighbor() *schema.Resource {
 				Type:        schema.TypeList,
 				Required:    true,
 				MinItems:    1,
-				Description: "Source IP Addresses for BGP peering",
-				MaxItems:    8,
+				MaxItems:    1,
+				Description: "Source IP address for BGP peering",
 				Elem: &schema.Schema{
 					Type:         schema.TypeString,
 					ValidateFunc: validateSingleIP(),
