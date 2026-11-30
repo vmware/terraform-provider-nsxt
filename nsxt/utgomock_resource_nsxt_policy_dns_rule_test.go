@@ -72,6 +72,36 @@ func setupDnsRuleMock(t *testing.T, ctrl *gomock.Controller) (*dnssvcsmocks.Mock
 	return mockSDK, func() { cliDnsRulesClient = original }
 }
 
+func TestMockResourceNsxtPolicyDnsRuleRejectsResolvedInvalidValues(t *testing.T) {
+	previousVersion := util.NsxVersion
+	util.NsxVersion = "9.2.0"
+	t.Cleanup(func() { util.NsxVersion = previousVersion })
+
+	res := resourceNsxtPolicyDnsRule()
+	for _, operation := range []struct {
+		name string
+		run  schema.CreateFunc
+	}{
+		{"create", res.Create},
+		{"update", schema.CreateFunc(res.Update)},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			mockSDK, restore := setupDnsRuleMock(t, gomock.NewController(t))
+			t.Cleanup(restore)
+			raw := minimalDnsRuleData()
+			raw["action_type"] = "UPDATE_MEMBERSHIP"
+			d := schema.TestResourceDataRaw(t, res.Schema, raw)
+			if operation.name == "create" {
+				mockSDK.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), dnsRuleID).
+					Return(nsxModel.DnsRule{}, vapiErrors.NotFound{})
+			} else {
+				d.SetId(dnsRuleID)
+			}
+			require.ErrorContains(t, operation.run(d, newGoMockProviderClient()), "upstream_servers is not allowed")
+		})
+	}
+}
+
 func TestMockResourceNsxtPolicyDnsRuleCreate(t *testing.T) {
 	t.Run("Create success", func(t *testing.T) {
 		util.NsxVersion = "9.2.0"
