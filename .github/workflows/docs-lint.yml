@@ -20,7 +20,7 @@ jobs:
       - name: Docs HCL Lint
         run: make docs-lint
       - name: Docs Lint
-        uses: DavidAnson/markdownlint-cli2-action@v25.0.0
+        uses: DavidAnson/markdownlint-cli2-action@v25.1.0
         with:
           config: '.markdownlint.jsonc'
           globs: |
