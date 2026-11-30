@@ -42,8 +42,7 @@ func resourceNsxtPolicyDnsZone() *schema.Resource {
 			"dns_domain_name": {
 				Type:        schema.TypeString,
 				Required:    true,
-				ForceNew:    true,
-				Description: "The domain name for this zone (e.g. 'example.com'). Immutable after creation.",
+				Description: "The domain name for this zone (e.g. 'example.com'). NSX allows renaming empty zones on supported builds.",
 			},
 			"resolution_scope": {
 				Type:     schema.TypeSet,

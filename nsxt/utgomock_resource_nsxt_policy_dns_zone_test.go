@@ -7,9 +7,11 @@
 package nsxt
 
 import (
+	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	vapiErrors "github.com/vmware/vsphere-automation-sdk-go/lib/vapi/std/errors"
@@ -235,6 +237,27 @@ func TestMockResourceNsxtPolicyDnsZoneUpdate(t *testing.T) {
 		err := resourceNsxtPolicyDnsZoneUpdate(d, newGoMockProviderClient())
 		require.NoError(t, err)
 	})
+}
+
+func TestUnitNsxtPolicyDnsZoneRenamePlansUpdate(t *testing.T) {
+	res := resourceNsxtPolicyDnsZone()
+	config := minimalProjectDnsZoneData()
+	current := schema.TestResourceDataRaw(t, res.Schema, config)
+	current.SetId(projectDnsZoneID)
+
+	config = minimalProjectDnsZoneData()
+	config["dns_domain_name"] = "renamed.example.com"
+	diff, err := res.Diff(
+		context.Background(),
+		current.State(),
+		terraform.NewResourceConfigRaw(config),
+		nil,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, diff)
+	require.Contains(t, diff.Attributes, "dns_domain_name")
+	assert.Equal(t, "renamed.example.com", diff.Attributes["dns_domain_name"].New)
+	assert.False(t, diff.RequiresNew(), "renaming a DNS zone must not plan replacement")
 }
 
 func TestMockResourceNsxtPolicyDnsZoneDelete(t *testing.T) {
