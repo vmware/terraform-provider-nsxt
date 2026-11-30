@@ -72,6 +72,38 @@ func setupDnsZoneMock(t *testing.T, ctrl *gomock.Controller) (*dnssvcsmocks.Mock
 	return mockSDK, func() { cliDnsZonesClient = original }
 }
 
+func TestMockResourceNsxtPolicyDnsZoneRejectsResolvedInvalidValues(t *testing.T) {
+	previousVersion := util.NsxVersion
+	util.NsxVersion = "9.2.0"
+	t.Cleanup(func() { util.NsxVersion = previousVersion })
+
+	res := resourceNsxtPolicyDnsZone()
+	for _, operation := range []struct {
+		name string
+		run  schema.CreateFunc
+	}{
+		{"create", res.Create},
+		{"update", schema.CreateFunc(res.Update)},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			mockSDK, restore := setupDnsZoneMock(t, gomock.NewController(t))
+			t.Cleanup(restore)
+			raw := minimalProjectDnsZoneData()
+			raw["soa"] = []interface{}{map[string]interface{}{
+				"retry_interval": 3600, "refresh_interval": 3600,
+			}}
+			d := schema.TestResourceDataRaw(t, res.Schema, raw)
+			if operation.name == "create" {
+				mockSDK.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), projectDnsZoneID).
+					Return(nsxModel.DnsZone{}, vapiErrors.NotFound{})
+			} else {
+				d.SetId(projectDnsZoneID)
+			}
+			require.ErrorContains(t, operation.run(d, newGoMockProviderClient()), "soa timers must satisfy")
+		})
+	}
+}
+
 func TestMockResourceNsxtPolicyDnsZoneCreate(t *testing.T) {
 	t.Run("Create success", func(t *testing.T) {
 		util.NsxVersion = "9.2.0"
