@@ -360,9 +360,8 @@ func resourceNsxtPolicyEdgeTransportNode() *schema.Resource {
 					Schema: map[string]*schema.Schema{
 						"allow_ssh_root_login": {
 							Type:        schema.TypeBool,
-							Default:     false,
 							Description: "Allow root SSH logins",
-							Optional:    true,
+							Computed:    true,
 						},
 						"dns_servers": {
 							Type:        schema.TypeList,
@@ -719,7 +718,6 @@ func getApplianceConfigFromSchema(appCfg interface{}) *model.PolicyVmApplianceCo
 		if !ok {
 			continue
 		}
-		allowSshRootLogin, _ := cfgMap["allow_ssh_root_login"].(bool)
 		enableSSH, _ := cfgMap["enable_ssh"].(bool)
 		enableUptMode, _ := cfgMap["enable_upt_mode"].(bool)
 
@@ -754,11 +752,10 @@ func getApplianceConfigFromSchema(appCfg interface{}) *model.PolicyVmApplianceCo
 		}
 
 		obj := model.PolicyVmApplianceConfig{
-			AllowSshRootLogin: &allowSshRootLogin,
-			DnsServers:        dnsServers,
-			EnableSsh:         &enableSSH,
-			EnableUptMode:     &enableUptMode,
-			SyslogServers:     syslogServers,
+			DnsServers:    dnsServers,
+			EnableSsh:     &enableSSH,
+			EnableUptMode: &enableUptMode,
+			SyslogServers: syslogServers,
 		}
 		return &obj
 	}

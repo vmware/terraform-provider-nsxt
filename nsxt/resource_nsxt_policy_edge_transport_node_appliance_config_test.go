@@ -42,6 +42,7 @@ func TestUnitNsxt_getApplianceConfigFromSchema_optionalDnsOmitted(t *testing.T) 
 	out := getApplianceConfigFromSchema(cfg)
 	require.NotNil(t, out)
 	require.Empty(t, out.DnsServers)
+	require.Nil(t, out.AllowSshRootLogin)
 }
 
 func TestUnitNsxt_getApplianceConfigFromSchema_syslogServerSchemaKey(t *testing.T) {

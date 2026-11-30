@@ -60,11 +60,12 @@ var policyEdgeClusterSchema = map[string]*metadata.ExtendedSchema{
 	"inter_site_forwarding_enabled": {
 		Schema: schema.Schema{
 			Type:     schema.TypeBool,
-			Optional: true,
 			Computed: true,
 		},
 		Metadata: metadata.Metadata{
+			SchemaType:   "bool",
 			SdkFieldName: "InterSiteForwardingEnabled",
+			ReadOnly:     true,
 		},
 	},
 	"edge_cluster_profile_path": {
