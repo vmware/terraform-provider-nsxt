@@ -6,6 +6,7 @@ package nsxt
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -305,11 +306,9 @@ resource "nsxt_policy_virtual_network_appliance" "test" {
 `, displayName, getVNAHostname(), getMgtNetworkID(), getDatastoreID())
 }
 
-// TestAccResourceNsxtPolicyVirtualNetworkAppliance_credentialsDrift verifies
-// that adding a credentials block to an already-deployed VNA (update #1 in
-// bug 3715433) does not cause perpetual configuration drift. After the update
-// the plan must be a no-op.
-func TestAccResourceNsxtPolicyVirtualNetworkAppliance_credentialsDrift(t *testing.T) {
+// TestAccResourceNsxtPolicyVirtualNetworkAppliance_rejectCredentialsAfterDeployment
+// verifies that adding credentials to an existing VNA fails during planning.
+func TestAccResourceNsxtPolicyVirtualNetworkAppliance_rejectCredentialsAfterDeployment(t *testing.T) {
 	testResourceName := "nsxt_policy_virtual_network_appliance.test"
 	displayName := getAccTestResourceName()
 
@@ -330,15 +329,9 @@ func TestAccResourceNsxtPolicyVirtualNetworkAppliance_credentialsDrift(t *testin
 				),
 			},
 			{
-				// Step 2: add credentials to the existing VNA.
-				// The test framework automatically verifies idempotency after
-				// this step by confirming that a subsequent plan shows no
-				// changes (i.e. credentials are properly preserved in state).
-				Config: testAccNsxtPolicyVirtualNetworkApplianceWithCredentialsTemplate(displayName),
-				Check: resource.ComposeTestCheckFunc(
-					testAccNsxtPolicyVirtualNetworkApplianceExists(testResourceName),
-					resource.TestCheckResourceAttr(testResourceName, "credentials.#", "1"),
-				),
+				Config:      testAccNsxtPolicyVirtualNetworkApplianceWithCredentialsTemplate(displayName),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`VNA cli_password cannot change after deployment`),
 			},
 		},
 	})

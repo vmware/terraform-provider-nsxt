@@ -5,8 +5,10 @@
 package nsxt
 
 import (
+	"context"
 	"fmt"
 	"log"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -19,12 +21,15 @@ import (
 
 var cliVNACRUDClient = enforcement_points.NewVirtualNetworkApplianceCRUDClient
 
+var vnaHostnamePattern = regexp.MustCompile(`^[0-9A-Za-z]([0-9A-Za-z-]{0,61}[0-9A-Za-z])?(\.[0-9A-Za-z]([0-9A-Za-z-]{0,61}[0-9A-Za-z])?)*$`)
+
 func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 	return &schema.Resource{
-		Create: resourceNsxtPolicyVirtualNetworkApplianceCreate,
-		Read:   resourceNsxtPolicyVirtualNetworkApplianceRead,
-		Update: resourceNsxtPolicyVirtualNetworkApplianceUpdate,
-		Delete: resourceNsxtPolicyVirtualNetworkApplianceDelete,
+		Create:        resourceNsxtPolicyVirtualNetworkApplianceCreate,
+		Read:          resourceNsxtPolicyVirtualNetworkApplianceRead,
+		Update:        resourceNsxtPolicyVirtualNetworkApplianceUpdate,
+		Delete:        resourceNsxtPolicyVirtualNetworkApplianceDelete,
+		CustomizeDiff: validateVNACredentialChanges,
 		Importer: &schema.ResourceImporter{
 			State: resourceNsxtPolicyVirtualNetworkApplianceImporter,
 		},
@@ -46,8 +51,11 @@ func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 			"hostname": {
 				Type:        schema.TypeString,
 				Description: "Desired hostname or FQDN for the Virtual Network Appliance VM",
-				Optional:    true,
-				Computed:    true,
+				Required:    true,
+				ValidateFunc: validation.All(
+					validation.StringLenBetween(1, 255),
+					validation.StringMatch(vnaHostnamePattern, "must be a valid hostname or FQDN"),
+				),
 			},
 			"failure_domain_path": {
 				Type:         schema.TypeString,
@@ -67,7 +75,7 @@ func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 							Type:             schema.TypeString,
 							Optional:         true,
 							Sensitive:        true,
-							DiffSuppressFunc: suppressIfEmptyPriorState,
+							DiffSuppressFunc: suppressImportedVNAPassword,
 							Description:      "Node audit user password",
 						},
 						"audit_username": {
@@ -79,7 +87,7 @@ func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 							Type:             schema.TypeString,
 							Required:         true,
 							Sensitive:        true,
-							DiffSuppressFunc: suppressIfEmptyPriorState,
+							DiffSuppressFunc: suppressImportedVNAPassword,
 							Description:      "Node CLI admin password",
 						},
 						"cli_username": {
@@ -91,7 +99,7 @@ func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 							Type:             schema.TypeString,
 							Required:         true,
 							Sensitive:        true,
-							DiffSuppressFunc: suppressIfEmptyPriorState,
+							DiffSuppressFunc: suppressImportedVNAPassword,
 							Description:      "Node root user password",
 						},
 					},
@@ -100,7 +108,7 @@ func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 			"management_interface": {
 				Type:        schema.TypeList,
 				MaxItems:    1,
-				Optional:    true,
+				Required:    true,
 				Description: "Management interface configuration for the Virtual Network Appliance",
 				Elem: &schema.Resource{
 					Schema: map[string]*schema.Schema{
@@ -116,24 +124,27 @@ func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 			"vm_deployment_config": {
 				Type:        schema.TypeList,
 				MaxItems:    1,
-				Optional:    true,
+				Required:    true,
 				Description: "vSphere deployment configuration for the Virtual Network Appliance VM",
 				Elem: &schema.Resource{
 					Schema: map[string]*schema.Schema{
 						"compute_manager_id": {
-							Type:        schema.TypeString,
-							Optional:    true,
-							Description: "NSX compute manager (vCenter) identifier",
+							Type:         schema.TypeString,
+							Required:     true,
+							ValidateFunc: validation.StringIsNotEmpty,
+							Description:  "NSX compute manager (vCenter) identifier",
 						},
 						"cluster_or_resource_pool_id": {
-							Type:        schema.TypeString,
-							Optional:    true,
-							Description: "vSphere cluster or resource pool identifier",
+							Type:         schema.TypeString,
+							Required:     true,
+							ValidateFunc: validation.StringIsNotEmpty,
+							Description:  "vSphere cluster or resource pool identifier",
 						},
 						"datastore_id": {
-							Type:        schema.TypeString,
-							Optional:    true,
-							Description: "vSphere datastore identifier",
+							Type:         schema.TypeString,
+							Required:     true,
+							ValidateFunc: validation.StringIsNotEmpty,
+							Description:  "vSphere datastore identifier",
 						},
 						"reservation_info": {
 							Type:        schema.TypeList,
@@ -170,6 +181,32 @@ func resourceNsxtPolicyVirtualNetworkAppliance() *schema.Resource {
 			},
 		},
 	}
+}
+
+// The importer seeds one credentials block with empty write-only passwords.
+func vnaHasImportedCredentials(d interface {
+	GetChange(string) (interface{}, interface{})
+}) bool {
+	count, _ := d.GetChange("credentials.#")
+	cli, _ := d.GetChange("credentials.0.cli_password")
+	root, _ := d.GetChange("credentials.0.root_password")
+	return count == 1 && cli == "" && root == ""
+}
+
+func suppressImportedVNAPassword(_ string, old, _ string, d *schema.ResourceData) bool {
+	return d.Id() != "" && old == "" && vnaHasImportedCredentials(d)
+}
+
+func validateVNACredentialChanges(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if d.Id() == "" || vnaHasImportedCredentials(d) {
+		return nil
+	}
+	for _, field := range []string{"cli_password", "root_password", "audit_password"} {
+		if d.HasChange("credentials.0." + field) {
+			return fmt.Errorf("VNA %s cannot change after deployment. Use the NSX Manager transport-node reset_password API", field)
+		}
+	}
+	return nil
 }
 
 func getVNAClusterPathComponents(clusterPath string) (siteID, epID, clusterID string, err error) {
@@ -234,7 +271,7 @@ func setVNACredentialsInSchema(d *schema.ResourceData, obj *model.VirtualNetwork
 	// early return is intentional: writing an empty block here would cause
 	// spurious drift for VNAs that have no credentials in the Terraform config.
 	// The import scenario is handled by the Importer, which seeds an empty
-	// block before Read is called so the suppressIfEmptyPriorState
+	// block before Read is called so the suppressImportedVNAPassword
 	// DiffSuppressFunc can suppress the password diff (bug 3715433).
 	c := d.Get("credentials").([]interface{})
 	if len(c) == 0 {
@@ -381,8 +418,6 @@ func policyVNABuildObject(d *schema.ResourceData) (model.VirtualNetworkAppliance
 		obj.FailureDomainPath = &s
 	}
 
-	obj.Credentials = getVNACredentialsFromSchema(d.Get("credentials"))
-
 	mgtIntf, err := getVNAManagementInterfaceFromSchema(d.Get("management_interface"))
 	if err != nil {
 		return obj, err
@@ -495,6 +530,7 @@ func resourceNsxtPolicyVirtualNetworkApplianceCreate(d *schema.ResourceData, m i
 	if err != nil {
 		return err
 	}
+	obj.Credentials = getVNACredentialsFromSchema(d.Get("credentials"))
 	obj.Id = &id
 
 	if err := vnaClient.Patch(siteID, epID, clusterID, id, obj); err != nil {
@@ -597,7 +633,7 @@ func resourceNsxtPolicyVirtualNetworkApplianceImporter(d *schema.ResourceData, m
 	// NSX-returned usernames to state during the Read that follows import.
 	// Without this seed the function's early return (for no-credentials-in-state)
 	// would leave credentials absent from state, causing the subsequent plan to
-	// show +credentials drift. The suppressIfEmptyPriorState DiffSuppressFunc on
+	// show +credentials drift. The suppressImportedVNAPassword DiffSuppressFunc on
 	// the password fields then ensures the plan shows no changes even though the
 	// config passwords are not yet persisted in state (bug 3715433).
 	d.Set("credentials", []interface{}{map[string]interface{}{}})

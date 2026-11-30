@@ -7,9 +7,12 @@
 package nsxt
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	vapiErrors "github.com/vmware/vsphere-automation-sdk-go/lib/vapi/std/errors"
@@ -565,7 +568,7 @@ func TestMockResourceNsxtPolicyVirtualNetworkApplianceRead(t *testing.T) {
 
 	// Simulate the import path: the Importer seeds an empty credentials block
 	// before Read is called. Read must populate the block with NSX-returned
-	// usernames so that suppressIfEmptyPriorState can suppress the subsequent
+	// usernames so that suppressImportedVNAPassword can suppress the subsequent
 	// password diff and the plan shows zero drift (bug 3715433).
 	t.Run("Read_with_importer_seeded_block_writes_usernames_to_state", func(t *testing.T) {
 		cliUser := "admin"
@@ -662,11 +665,19 @@ func TestMockResourceNsxtPolicyVirtualNetworkApplianceUpdate(t *testing.T) {
 			Path:        &vnaPath,
 			Revision:    &vnaRevision,
 		})
-		mockVNA.EXPECT().Update(vnaClusterSiteID, vnaClusterEPID, vnaClusterID, vnaID, gomock.Any()).Return(returnSV, nil)
+		mockVNA.EXPECT().Update(vnaClusterSiteID, vnaClusterEPID, vnaClusterID, vnaID, gomock.Cond(func(request *vapiData.StructValue) bool {
+			field, err := request.Field("credentials")
+			if err != nil {
+				return true
+			}
+			optional, ok := field.(*vapiData.OptionalValue)
+			return ok && !optional.IsSet()
+		})).Return(returnSV, nil)
 		mockVNA.EXPECT().Get(vnaClusterSiteID, vnaClusterEPID, vnaClusterID, vnaID).Return(returnSV, nil)
 
 		d := schema.TestResourceDataRaw(t, res.Schema, map[string]interface{}{
 			"display_name": updatedName,
+			"credentials":  []interface{}{map[string]interface{}{"cli_password": "cli", "root_password": "root"}},
 			"cluster_path": vnaClusterPath,
 		})
 		d.SetId(vnaID)
@@ -725,4 +736,58 @@ func TestMockResourceNsxtPolicyVirtualNetworkApplianceDelete(t *testing.T) {
 		err := resourceNsxtPolicyVirtualNetworkApplianceDelete(d, m)
 		require.Error(t, err)
 	})
+}
+
+func TestUnitNsxt_VNAHostname(t *testing.T) {
+	validate := resourceNsxtPolicyVirtualNetworkAppliance().Schema["hostname"].ValidateFunc
+	longLabel := strings.Repeat("a", 63)
+	maxHostname := strings.Join([]string{longLabel, longLabel, longLabel, longLabel}, ".")
+
+	for _, name := range []string{"vna", "VNA-1.example.123", longLabel, maxHostname} {
+		_, errs := validate(name, "hostname")
+		require.Empty(t, errs, "hostname %q", name)
+	}
+	for _, name := range []string{"", "-vna", "vna-", "vna..example", "vna.example.", "vna_1", longLabel + "a", "a." + maxHostname} {
+		_, errs := validate(name, "hostname")
+		require.NotEmpty(t, errs, "hostname %q", name)
+	}
+}
+
+func TestUnitNsxt_VNACredentialPlan(t *testing.T) {
+	res := resourceNsxtPolicyVirtualNetworkAppliance()
+	passwords := map[string]interface{}{"cli_password": "cli", "root_password": "root"}
+	empty := map[string]interface{}{}
+	for _, tc := range []struct {
+		name          string
+		prior, config map[string]interface{}
+		wantError     bool
+	}{
+		{"unchanged", passwords, passwords, false},
+		{"absent", nil, nil, false},
+		{"imported", empty, passwords, false},
+		{"add_block", nil, passwords, true},
+		{"remove_block", passwords, nil, true},
+		{"change_cli", passwords, map[string]interface{}{"cli_password": "new", "root_password": "root"}, true},
+		{"change_root", passwords, map[string]interface{}{"cli_password": "cli", "root_password": "new"}, true},
+		{"add_audit", passwords, map[string]interface{}{"cli_password": "cli", "root_password": "root", "audit_password": "new"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := map[string]interface{}{}
+			if tc.prior != nil {
+				before["credentials"] = []interface{}{tc.prior}
+			}
+			d := schema.TestResourceDataRaw(t, res.Schema, before)
+			d.SetId(vnaID)
+			after := map[string]interface{}{}
+			if tc.config != nil {
+				after["credentials"] = []interface{}{tc.config}
+			}
+			_, err := res.Diff(context.Background(), d.State(), terraform.NewResourceConfigRaw(after), nil)
+			if tc.wantError {
+				require.ErrorContains(t, err, "cannot change after deployment")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
 }
