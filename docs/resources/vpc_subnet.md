@@ -70,7 +70,8 @@ The following arguments are supported:
 * `ip_address_type` - (Optional) Addressing for the subnet: `IPV4`, `IPV6`, or `IPV4_IPV6` (dual-stack). When omitted, NSX defaults to `IPV4`. Use `IPV4_IPV6` when the subnet uses both IPv4 and IPv6 (for example, both families in `ip_addresses` or DHCPv6 alongside IPv4). Changing this value forces replacement of the subnet.
 * `access_mode` - (Optional) Subnet access mode, one of `Private`, `Public`, `Isolated`, `Private_TGW` or `L2_ONLY`. Default is `Private`
 * `advanced_config` - (Optional) Advanced Configuration for the Subnet
-    * `gateway_addresses` - (Optional) List of Gateway IP Addresses per address family, in CIDR format
+    * `gateway_addresses` - (Optional) List of gateway IP addresses per address family, in CIDR format.
+      When omitted, Terraform retains any default gateway addresses returned by NSX.
     * `connectivity_state` - (Optional) Connectivity state for the subnet, one of `CONNECTED`, `DISCONNECTED`
     * `dhcp_server_addresses` - (Optional) List of DHCP server addresses per address family, in CIDR format
     * `static_ip_allocation` - (Optional) Static IP allocation configuration
