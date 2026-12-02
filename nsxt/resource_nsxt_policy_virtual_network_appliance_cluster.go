@@ -78,7 +78,6 @@ func resourceNsxtPolicyVirtualNetworkApplianceCluster() *schema.Resource {
 			},
 			"appliance_type": {
 				Type:        schema.TypeString,
-				Optional:    true,
 				Computed:    true,
 				Description: "Virtual network appliance type of the cluster",
 			},
@@ -257,10 +256,6 @@ func policyVNAClusterBuildObject(d *schema.ResourceData) (model.VirtualNetworkAp
 	if v, ok := d.GetOk("appliance_form_factor"); ok {
 		s := v.(string)
 		obj.ApplianceFormFactor = &s
-	}
-	if v, ok := d.GetOk("appliance_type"); ok {
-		s := v.(string)
-		obj.ApplianceType = &s
 	}
 	if v, ok := d.GetOk("service_type"); ok {
 		s := v.(string)

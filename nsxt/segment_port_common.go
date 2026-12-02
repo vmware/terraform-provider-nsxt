@@ -134,10 +134,6 @@ func nsxtPolicySegmentPortAttachmentConfigSetInStruct(d *schema.ResourceData, ob
 		attachmentStruct.ContextId = &val
 	}
 
-	if val, ok := attachment["context_type"].(string); ok && val != "" {
-		attachmentStruct.ContextType = &val
-	}
-
 	attachmentStruct.EvpnVlans = interface2StringList(attachment["evpn_vlans"].([]interface{}))
 
 	if val, ok := attachment["hyperbus_mode"].(string); ok && val != "" {

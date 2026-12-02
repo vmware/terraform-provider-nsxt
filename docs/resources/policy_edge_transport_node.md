@@ -17,8 +17,7 @@ resource "nsxt_policy_edge_transport_node" "test" {
   description  = "Terraform deployed Edge appliance"
 
   appliance_config {
-    allow_ssh_root_login = true
-    enable_ssh           = true
+    enable_ssh = true
   }
   credentials {
     cli_password  = var.CLI_PASSWORD
@@ -116,7 +115,7 @@ The following arguments are supported:
     * `key` - (Required) Key.
     * `value` - (Required) Value.
 * `appliance_config` - (Optional) Appliance configuration.
-    * `allow_ssh_root_login` (Optional) Allow root SSH logins.
+    * `allow_ssh_root_login` (Computed) Whether the appliance allows root SSH logins.
     * `dns_servers` - (Optional) DNS servers.
     * `enable_ssh` - (Optional) Enable SSH.
     * `enable_upt_mode` - (Optional) Enable Uniform Passthrough mode.
@@ -186,7 +185,7 @@ The following arguments are supported:
     * `storage_id` - (Required) Storage/datastore identifier in the specified vcenter server.
     * `compute_manager_id` - (Required) Vsphere compute identifier for identifying the vcenter server.
 
-~> **NOTE:** `credentials` block and `allow_ssh_root_login` attribute cannot be modified after the resource is initially applied. To update credentials, use the Edge appliance CLI.
+~> **NOTE:** Use the Edge appliance CLI to change credentials after deployment or to change the root SSH login setting.
 
 ## Attributes Reference
 

@@ -89,8 +89,7 @@ func getPolicySegmentPortAttachmentSchema() *schema.Resource {
 			},
 			"context_type": {
 				Type:        schema.TypeString,
-				Description: "Set to PARENT when type field is CHILD. Read only field.",
-				Optional:    true,
+				Description: "System-assigned relationship context for the attachment",
 				Computed:    true,
 			},
 			"evpn_vlans": {
