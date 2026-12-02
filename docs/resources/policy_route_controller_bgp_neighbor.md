@@ -18,6 +18,7 @@ resource "nsxt_policy_route_controller_bgp_neighbor" "test" {
   description      = "Terraform provisioned Route Controller BGP Neighbor"
   parent_path      = "${nsxt_policy_route_controller.rc.path}/bgp"
   neighbor_address = "192.168.100.1"
+  source_addresses = ["192.168.100.2"]
   remote_as_num    = "65001"
   enabled          = true
   hold_down_time   = 180
@@ -60,7 +61,7 @@ The following arguments are supported:
 * `keep_alive_time` - (Optional) Interval between keep alive messages sent to peer. Must be between 1 and 65535. Defaults to `60`.
 * `maximum_hop_limit` - (Optional) Maximum number of hops allowed to reach BGP neighbor. Must be between 1 and 255. Defaults to `1`.
 * `password` - (Optional) Password for BGP neighbor authentication. Sensitive value. Maximum 32 characters.
-* `source_addresses` - (Required) List of source IP addresses for BGP peering. Maximum 8 entries.
+* `source_addresses` - (Required) A list containing exactly one source IP address for BGP peering.
 * `bfd_config` - (Optional) BFD configuration for failure detection. The following arguments are supported:
     * `enabled` - (Optional) Flag to enable/disable BFD configuration. Defaults to `false`.
     * `interval` - (Optional) Time interval between heartbeat packets in milliseconds. Must be between 50 and 60000. Defaults to `500`.
