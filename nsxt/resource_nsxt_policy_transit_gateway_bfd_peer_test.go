@@ -183,6 +183,11 @@ resource "nsxt_vpc_subnet" "test" {
   display_name = "%s"
   ip_addresses = ["192.168.240.0/26"]
   access_mode  = "Private"
+  advanced_config {
+    static_ip_allocation {
+      enabled = true
+    }
+  }
 }
 
 resource "nsxt_policy_project_centralized_network_attachment" "test" {
