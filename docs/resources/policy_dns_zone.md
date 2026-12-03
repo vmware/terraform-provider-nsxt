@@ -8,7 +8,7 @@ description: A resource to configure a Policy DNS Zone.
 
 This resource provides a method for the management of a DNS Zone attached to a Policy DNS Service.
 
-A zone defines the domain name, optional VPC scope for split-horizon DNS, default TTL, and SOA parameters. The `dns_domain_name` field is immutable after creation.
+A zone defines the domain name, optional VPC scope for split-horizon DNS, default TTL, and SOA parameters.
 
 This resource is applicable to NSX Policy Manager and requires NSX 9.2.0 or higher.
 
@@ -47,7 +47,7 @@ The following arguments are supported:
 * `tag` - (Optional) A list of scope + tag pairs to associate with this resource.
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the resource.
 * `parent_path` - (Required, Force New) Policy path of the parent `nsxt_policy_dns_service`.
-* `dns_domain_name` - (Required, Force New) The domain name for this zone (e.g. `example.com`) or reverse-notation (e.g. `12.168.192.in-addr.arpa`). Immutable after creation.
+* `dns_domain_name` - (Required) The domain name for this zone (e.g. `example.com`) or reverse-notation (e.g. `12.168.192.in-addr.arpa`). NSX supports changing the domain in place for empty zones on builds that support renaming. NSX rejects a rename if the zone contains DNS records.
 * `resolution_scope` - (Optional) Set of VPC policy paths within this project. When set and non-empty, only workloads in the specified VPCs can resolve this zone (split-horizon DNS). When unset or empty, all VPCs in the project can resolve the zone. A zone shared with other projects must have `resolution_scope` unset or empty.
 * `ttl` - (Optional) Default Time-To-Live in seconds for DNS records in this zone (30-86400). Default: `300`.
 * `soa` - (Optional) SOA (Start of Authority) record parameters. All sub-fields are optional and computed; omitted fields use system defaults. When this block is omitted, the provider sends the required empty SOA object to NSX. NSX defaults `primary_nameserver` to `ns1.<dns_domain_name>` and `responsible_party` to `hostmaster.<dns_domain_name>`.
