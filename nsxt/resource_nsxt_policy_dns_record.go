@@ -5,8 +5,11 @@
 package nsxt
 
 import (
+	"context"
 	"fmt"
 	"log"
+	"strings"
+	"unicode"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -33,10 +36,11 @@ var dnsRecordTypeValues = []string{
 
 func resourceNsxtPolicyDnsRecord() *schema.Resource {
 	return &schema.Resource{
-		Create: resourceNsxtPolicyDnsRecordCreate,
-		Read:   resourceNsxtPolicyDnsRecordRead,
-		Update: resourceNsxtPolicyDnsRecordUpdate,
-		Delete: resourceNsxtPolicyDnsRecordDelete,
+		Create:        resourceNsxtPolicyDnsRecordCreate,
+		Read:          resourceNsxtPolicyDnsRecordRead,
+		Update:        resourceNsxtPolicyDnsRecordUpdate,
+		Delete:        resourceNsxtPolicyDnsRecordDelete,
+		CustomizeDiff: validateDnsTxtRecordDiff,
 		Importer: &schema.ResourceImporter{
 			State: nsxtVersionCheckImporter("9.2.0", "Policy DNS Record", getPolicyPathResourceImporter(policyDnsRecordPathExample)),
 		},
@@ -142,6 +146,37 @@ func policyDnsRecordFromSchema(d *schema.ResourceData) model.DnsRecord {
 	return obj
 }
 
+// Create and Update recheck TXT values that may be unknown during planning.
+func validateDnsTxtRecordDiff(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if !d.NewValueKnown("record_type") || !d.NewValueKnown("record_values") {
+		return nil
+	}
+	recordType, _ := d.Get("record_type").(string)
+	values, ok := d.Get("record_values").(*schema.Set)
+	if !ok {
+		return nil
+	}
+	return validateDnsTxtRecord(recordType, values)
+}
+
+func validateDnsTxtRecord(recordType string, values *schema.Set) error {
+	if recordType != model.DnsRecord_RECORD_TYPE_TXT {
+		return nil
+	}
+	totalBytes := 0
+	for _, raw := range values.List() {
+		value, ok := raw.(string)
+		if !ok || len(value) == 0 || len(value) > 255 || strings.ContainsFunc(value, unicode.IsControl) {
+			return fmt.Errorf("TXT record_values must contain 1 to 255 UTF-8 bytes per value and no control characters")
+		}
+		totalBytes += len(value)
+	}
+	if totalBytes > 4096 {
+		return fmt.Errorf("TXT record_values must not exceed 4096 UTF-8 bytes in total")
+	}
+	return nil
+}
+
 func resourceNsxtPolicyDnsRecordCreate(d *schema.ResourceData, m interface{}) error {
 	if !util.NsxVersionHigherOrEqual("9.2.0") {
 		return fmt.Errorf("Policy DNS Record resource requires NSX version 9.2.0 or higher")
@@ -156,6 +191,11 @@ func resourceNsxtPolicyDnsRecordCreate(d *schema.ResourceData, m interface{}) er
 
 	parents := getVpcParentsFromContext(sessionContext)
 	obj := policyDnsRecordFromSchema(d)
+	if values, ok := d.Get("record_values").(*schema.Set); ok {
+		if err := validateDnsTxtRecord(*obj.RecordType, values); err != nil {
+			return err
+		}
+	}
 
 	log.Printf("[INFO] Creating DnsRecord with ID %s", id)
 	c := cliProjectDnsRecordsClient(sessionContext, connector)
@@ -224,6 +264,11 @@ func resourceNsxtPolicyDnsRecordUpdate(d *schema.ResourceData, m interface{}) er
 	parents := getVpcParentsFromContext(sessionContext)
 	revision := int64(d.Get("revision").(int))
 	obj := policyDnsRecordFromSchema(d)
+	if values, ok := d.Get("record_values").(*schema.Set); ok {
+		if err := validateDnsTxtRecord(*obj.RecordType, values); err != nil {
+			return err
+		}
+	}
 	obj.Revision = &revision
 
 	c := cliProjectDnsRecordsClient(sessionContext, connector)

@@ -55,7 +55,7 @@ The following arguments are supported:
 * `parent_path` - (Required, Force New) Policy path of the parent `nsxt_policy_dns_service`.
 * `action_type` - (Required) Action to apply to DNS queries matching `domain_patterns`. One of `FORWARD` or `UPDATE_MEMBERSHIP`.
 * `domain_patterns` - (Optional) Domain name patterns matched via longest-prefix match. Supports wildcards (e.g. `*.example.com`). Required unless `action_type` is `FORWARD` and `shared_zone_path` is set (in which case domain patterns are derived from the shared zone).
-* `upstream_servers` - (Optional) Upstream DNS server IP addresses to forward matching queries to. Only valid when `action_type` is `FORWARD`. Mutually exclusive with `shared_zone_path`. Maximum 3 entries.
+* `upstream_servers` - (Optional) Upstream DNS server IP addresses to forward matching queries to. Only valid when `action_type` is `FORWARD`. Mutually exclusive with `shared_zone_path`. Maximum 3 entries. Use IPv4 or IPv6 unicast addresses. Loopback, unspecified, multicast, link-local, and IPv4 limited broadcast addresses are rejected.
 * `shared_zone_path` - (Optional) Policy path to a `DnsZone` shared with this project. Only valid when `action_type` is `FORWARD`. Mutually exclusive with `upstream_servers`. When set, `domain_patterns` may be omitted.
 
 ## Attributes Reference

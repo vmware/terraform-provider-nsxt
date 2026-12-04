@@ -55,7 +55,7 @@ The following arguments are supported:
 * `transit_gateway` - (Required) Policy path to the transit gateway providing north-south connectivity. The DNS service listener IPs are reachable by VPC workloads through this transit gateway.
 * `forwarder_config` - (Optional) Forwarder and cache settings. When present, enables recursive resolution by forwarding unmatched queries to the configured upstream servers.
     * `cache_size` - (Optional, Computed) Number of DNS cache entries (100-100000).
-    * `upstream_servers` - (Optional) Upstream DNS server IP addresses for catch-all recursive resolution. Maximum 3 entries.
+    * `upstream_servers` - (Optional) Upstream DNS server IP addresses for catch-all recursive resolution. Maximum 3 entries. Use IPv4 or IPv6 unicast addresses. Loopback, unspecified, multicast, link-local, and IPv4 limited broadcast addresses are rejected.
     * `shared_zone_forwarding_mode` - (Optional) Controls DNS forwarding rule management for shared zones. `AUTO`: the system automatically creates internal DNS forwarding rules for all shared zones. `MANUAL`: the user must explicitly configure `DnsRule` resources to forward queries for shared zones. Default: `AUTO`.
 
 ## Attributes Reference

@@ -108,6 +108,37 @@ func TestUnitNsxt_PolicyDnsRecordTypeValidation(t *testing.T) {
 	}
 }
 
+func TestMockResourceNsxtPolicyDnsRecordRejectsResolvedInvalidValues(t *testing.T) {
+	previousVersion := util.NsxVersion
+	util.NsxVersion = "9.2.0"
+	t.Cleanup(func() { util.NsxVersion = previousVersion })
+
+	res := resourceNsxtPolicyDnsRecord()
+	for _, operation := range []struct {
+		name string
+		run  schema.CreateFunc
+	}{
+		{"create", res.Create},
+		{"update", schema.CreateFunc(res.Update)},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			mockSDK, restore := setupDnsRecordMock(t, gomock.NewController(t))
+			t.Cleanup(restore)
+			raw := minimalDnsRecordData()
+			raw["record_type"] = "TXT"
+			raw["record_values"] = []interface{}{""}
+			d := schema.TestResourceDataRaw(t, res.Schema, raw)
+			if operation.name == "create" {
+				mockSDK.EXPECT().Get(gomock.Any(), gomock.Any(), dnsRecordID).
+					Return(nsxModel.DnsRecord{}, vapiErrors.NotFound{})
+			} else {
+				d.SetId(dnsRecordID)
+			}
+			require.ErrorContains(t, operation.run(d, newGoMockProviderClient()), "no control characters")
+		})
+	}
+}
+
 func TestMockResourceNsxtPolicyDnsRecordCreate(t *testing.T) {
 	t.Run("Create success", func(t *testing.T) {
 		util.NsxVersion = "9.2.0"
