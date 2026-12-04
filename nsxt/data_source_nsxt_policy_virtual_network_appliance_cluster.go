@@ -53,6 +53,11 @@ func dataSourceNsxtPolicyVirtualNetworkApplianceCluster() *schema.Resource {
 				Description: "Virtual network appliance cluster members as reported by NSX",
 				Elem: &schema.Resource{
 					Schema: map[string]*schema.Schema{
+						"display_name": {
+							Type:        schema.TypeString,
+							Computed:    true,
+							Description: "Display name of the virtual network appliance member, when reported by NSX",
+						},
 						"appliance_path": {
 							Type:        schema.TypeString,
 							Computed:    true,
@@ -183,6 +188,9 @@ func dataSourceNsxtPolicyVirtualNetworkApplianceClusterRead(d *schema.ResourceDa
 		}
 		if member.ApplianceUniqueId != nil {
 			m["appliance_unique_id"] = *member.ApplianceUniqueId
+		}
+		if member.DisplayName != nil {
+			m["display_name"] = *member.DisplayName
 		}
 		if member.EdgeTransportNodePath != nil {
 			m["edge_transport_node_path"] = *member.EdgeTransportNodePath

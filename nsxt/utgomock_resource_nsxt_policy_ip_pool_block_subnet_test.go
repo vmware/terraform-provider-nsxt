@@ -7,6 +7,8 @@
 package nsxt
 
 import (
+	"io"
+	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -15,6 +17,7 @@ import (
 	vapiErrors "github.com/vmware/vsphere-automation-sdk-go/lib/vapi/std/errors"
 	"github.com/vmware/vsphere-automation-sdk-go/runtime/bindings"
 	vapiData "github.com/vmware/vsphere-automation-sdk-go/runtime/data"
+	"github.com/vmware/vsphere-automation-sdk-go/runtime/data/serializers/cleanjson"
 	vapiProtocolClient "github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
 	nsxModel "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 	"go.uber.org/mock/gomock"
@@ -24,6 +27,7 @@ import (
 	utl "github.com/vmware/terraform-provider-nsxt/api/utl"
 	ipSubnetMocks "github.com/vmware/terraform-provider-nsxt/mocks/infra/ip_pools"
 	realizedmocks "github.com/vmware/terraform-provider-nsxt/mocks/infra/realized_state"
+	"github.com/vmware/terraform-provider-nsxt/nsxt/util"
 )
 
 var (
@@ -177,6 +181,37 @@ func TestMockResourceNsxtPolicyIPPoolBlockSubnetUpdate(t *testing.T) {
 	_, restore := setupBlockSubnetMock(t, ctrl)
 	defer restore()
 
+	t.Run("Removing the allocation count sends explicit null", func(t *testing.T) {
+		originalVersion := util.NsxVersion
+		util.NsxVersion = "9.2.0"
+		t.Cleanup(func() { util.NsxVersion = originalVersion })
+
+		res := resourceNsxtPolicyIPPoolBlockSubnet()
+		oldConfig := minimalBlockSubnetData()
+		oldConfig["allocation_range_size"] = "8"
+		d := configurationChangeData(t, res, oldConfig, minimalBlockSubnetData())
+		require.True(t, d.HasChange("allocation_range_size"))
+		payload, err := resourceNsxtPolicyIPPoolBlockSubnetSchemaToStructValue(d, blockSubnetID)
+		require.NoError(t, err)
+		m, closeServer := newVapiRestTestServer(t, func(w http.ResponseWriter, request *http.Request) {
+			assert.Equal(t, http.MethodPatch, request.Method)
+			body, readErr := io.ReadAll(request.Body)
+			assert.NoError(t, readErr)
+			assert.Contains(t, string(body), `"allocation_range_size":null`)
+			w.WriteHeader(http.StatusNoContent)
+		})
+		defer closeServer()
+		client := ippoolsapi.NewIpSubnetsClient(utl.SessionContext{ClientType: utl.Local}, getPolicyConnector(m))
+		require.NoError(t, client.Patch(blockSubnetPoolID, blockSubnetID, payload))
+
+		legacy := schema.TestResourceDataRaw(t, res.Schema, minimalBlockSubnetData())
+		payload, err = resourceNsxtPolicyIPPoolBlockSubnetSchemaToStructValue(legacy, blockSubnetID)
+		require.NoError(t, err)
+		body, err := cleanjson.NewDataValueToJsonEncoder().Encode(payload)
+		require.NoError(t, err)
+		assert.NotContains(t, body, "allocation_range_size")
+	})
+
 	t.Run("Update fails when ID is empty", func(t *testing.T) {
 		res := resourceNsxtPolicyIPPoolBlockSubnet()
 		d := schema.TestResourceDataRaw(t, res.Schema, minimalBlockSubnetData())
@@ -206,6 +241,47 @@ func TestMockResourceNsxtPolicyIPPoolBlockSubnetReadSuccess(t *testing.T) {
 	defer ctrl.Finish()
 	mockSDK, restore := setupBlockSubnetMock(t, ctrl)
 	defer restore()
+
+	t.Run("Allocation count round trips as a decimal string", func(t *testing.T) {
+		const count = "18446744073709551615"
+		originalVersion := util.NsxVersion
+		util.NsxVersion = "9.1.0"
+		t.Cleanup(func() { util.NsxVersion = originalVersion })
+		input := minimalBlockSubnetData()
+		delete(input, "size")
+		input["subnet_size"] = "1048576"
+		input["allocation_range_size"] = count
+		res := resourceNsxtPolicyIPPoolBlockSubnet()
+		config := schema.TestResourceDataRaw(t, res.Schema, input)
+		_, err := resourceNsxtPolicyIPPoolBlockSubnetSchemaToStructValue(config, blockSubnetID)
+		require.ErrorContains(t, err, "require NSX version 9.2.0")
+		util.NsxVersion = "9.2.0"
+		payload, err := resourceNsxtPolicyIPPoolBlockSubnetSchemaToStructValue(config, blockSubnetID)
+		require.NoError(t, err)
+		value, errs := bindings.NewTypeConverter().ConvertToGolang(payload, nsxModel.IpAddressPoolBlockSubnetBindingType())
+		require.Empty(t, errs)
+		subnet, ok := value.(nsxModel.IpAddressPoolBlockSubnet)
+		require.True(t, ok)
+		require.NotNil(t, subnet.AllocationRangeSize)
+		assert.Equal(t, count, *subnet.AllocationRangeSize)
+		assert.Nil(t, subnet.Size)
+		require.NotNil(t, subnet.SubnetSize)
+		assert.Equal(t, "1048576", *subnet.SubnetSize)
+
+		state := schema.TestResourceDataRaw(t, res.Schema, map[string]interface{}{"pool_path": blockSubnetPoolPath})
+		state.SetId(blockSubnetID)
+		mockSDK.EXPECT().Get(blockSubnetPoolID, blockSubnetID).Return(payload, nil)
+		require.NoError(t, resourceNsxtPolicyIPPoolBlockSubnetRead(state, newGoMockProviderClient()))
+		assert.Equal(t, count, state.Get("allocation_range_size"))
+		assert.Equal(t, "1048576", state.Get("subnet_size"))
+
+		subnet.AllocationRangeSize = nil
+		withoutCount, errs := bindings.NewTypeConverter().ConvertToVapi(subnet, nsxModel.IpAddressPoolBlockSubnetBindingType())
+		require.Empty(t, errs)
+		mockSDK.EXPECT().Get(blockSubnetPoolID, blockSubnetID).Return(withoutCount.(*vapiData.StructValue), nil)
+		require.NoError(t, resourceNsxtPolicyIPPoolBlockSubnetRead(state, newGoMockProviderClient()))
+		assert.Empty(t, state.Get("allocation_range_size"))
+	})
 
 	t.Run("Read success sets all fields", func(t *testing.T) {
 		sv := blockSubnetStructValue(t, "Test Block Subnet", "Test block subnet", 16, true)

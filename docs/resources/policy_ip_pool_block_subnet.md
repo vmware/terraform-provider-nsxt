@@ -71,7 +71,9 @@ The following arguments are supported:
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the resource.
 * `context` - (Optional) The context which the object belongs to
     * `project_id` - (Required) The ID of the project which the object belongs to
-* `size` - (Required) The size of this Block Subnet. Must be a power of 2
+* `size` - (Optional, Deprecated) Total number of addresses as an integer power of two. Use this input with older NSX versions.
+* `subnet_size` - (Optional) Total number of addresses as a decimal string representing a power of two, such as `"1048576"` for an IPv6 /64. Requires NSX 9.2.0 or later. Specify exactly one of `size` and `subnet_size`. Changing either input or switching between them requires replacement.
+* `allocation_range_size` - (Optional) Number of addresses available for allocation, as a positive decimal string up to `1048576`. Requires NSX 9.2.0 or later with IPv6 allocation support. NSX limits the count to the subnet size minus reserved addresses. Removing the configured value sends NSX an explicit request to clear the allocation limit.
 * `description` - (Optional) Description of the resource.
 * `tag` - (Optional) A list of scope + tag pairs to associate with this Block Subnet.
 * `auto_assign_gateway` - (Optional) A boolean flag to toggle auto-assignment of the Gateway IP for this Subnet

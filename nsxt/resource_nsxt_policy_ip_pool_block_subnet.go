@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/big"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,7 +21,31 @@ import (
 	"github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 
 	utl "github.com/vmware/terraform-provider-nsxt/api/utl"
+	"github.com/vmware/terraform-provider-nsxt/nsxt/util"
 )
+
+var positiveDecimalPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
+
+func validateAllocationRangeSize(value interface{}, key string) ([]string, []error) {
+	const maximum = "1048576"
+	count, ok := value.(string)
+	if !ok || !positiveDecimalPattern.MatchString(count) ||
+		len(count) > len(maximum) || (len(count) == len(maximum) && count > maximum) {
+		return nil, []error{fmt.Errorf("%s must be a decimal string between 1 and %s", key, maximum)}
+	}
+	return nil, nil
+}
+
+func validateBlockSubnetSize(value interface{}, key string) ([]string, []error) {
+	size, ok := value.(string)
+	if ok && len(size) <= 39 && positiveDecimalPattern.MatchString(size) {
+		number, valid := new(big.Int).SetString(size, 10)
+		if valid && number.BitLen() <= 129 && number.BitLen()-1 == int(number.TrailingZeroBits()) {
+			return nil, nil
+		}
+	}
+	return nil, []error{fmt.Errorf("%s must be a positive decimal power of two up to 2^128", key)}
+}
 
 func resourceNsxtPolicyIPPoolBlockSubnet() *schema.Resource {
 	return &schema.Resource{
@@ -48,9 +74,25 @@ func resourceNsxtPolicyIPPoolBlockSubnet() *schema.Resource {
 			"size": {
 				Type:         schema.TypeInt,
 				Description:  "Number of addresses",
-				Required:     true,
+				Optional:     true,
 				ForceNew:     true,
+				Deprecated:   "Use subnet_size on NSX versions that support it.",
+				ExactlyOneOf: []string{"size", "subnet_size"},
 				ValidateFunc: validatePowerOf2(false, 0),
+			},
+			"subnet_size": {
+				Type:         schema.TypeString,
+				Description:  "Total number of addresses in the subnet, as a decimal string",
+				Optional:     true,
+				ForceNew:     true,
+				ExactlyOneOf: []string{"size", "subnet_size"},
+				ValidateFunc: validateBlockSubnetSize,
+			},
+			"allocation_range_size": {
+				Type:         schema.TypeString,
+				Description:  "Number of addresses available for allocation, as a positive decimal string",
+				Optional:     true,
+				ValidateFunc: validateAllocationRangeSize,
 			},
 			"pool_path":  getPolicyPathSchema(true, true, "Policy path to the IP Pool for this Subnet"),
 			"block_path": getPolicyPathSchema(true, true, "Policy path to the IP Block"),
@@ -65,19 +107,30 @@ func resourceNsxtPolicyIPPoolBlockSubnetSchemaToStructValue(d *schema.ResourceDa
 	description := d.Get("description").(string)
 	blockPath := d.Get("block_path").(string)
 	autoAssignGateway := d.Get("auto_assign_gateway").(bool)
-	size := d.Get("size").(int)
-	size64 := int64(size)
 	tags := getPolicyTagsFromSchema(d)
 
 	obj := model.IpAddressPoolBlockSubnet{
 		DisplayName:       &displayName,
 		Description:       &description,
 		Tags:              tags,
-		Size:              &size64,
 		AutoAssignGateway: &autoAssignGateway,
 		ResourceType:      "IpAddressPoolBlockSubnet",
 		IpBlockPath:       &blockPath,
 		Id:                &id,
+	}
+	if size, ok := d.Get("subnet_size").(string); ok && size != "" {
+		obj.SubnetSize = &size
+	} else if size, ok := d.Get("size").(int); ok && size > 0 {
+		size64 := int64(size)
+		obj.Size = &size64
+	}
+	allocationChanged := !d.IsNewResource() && d.HasChange("allocation_range_size")
+	if count, ok := d.Get("allocation_range_size").(string); ok && count != "" {
+		obj.AllocationRangeSize = &count
+	}
+	if (obj.SubnetSize != nil || obj.AllocationRangeSize != nil || allocationChanged) &&
+		!util.NsxVersionHigherOrEqual("9.2.0") {
+		return nil, fmt.Errorf("subnet_size and allocation_range_size require NSX version 9.2.0 or later")
 	}
 
 	dataValue, errors := converter.ConvertToVapi(obj, model.IpAddressPoolBlockSubnetBindingType())
@@ -85,7 +138,12 @@ func resourceNsxtPolicyIPPoolBlockSubnetSchemaToStructValue(d *schema.ResourceDa
 		return nil, fmt.Errorf("Error converting Block Subnet: %v", errors[0])
 	}
 
-	return dataValue.(*data.StructValue), nil
+	payload := dataValue.(*data.StructValue)
+	if allocationChanged && obj.AllocationRangeSize == nil {
+		// The SDK omits empty optional fields. An explicit null clears the range.
+		payload.SetField("allocation_range_size", data.NewVoidValue())
+	}
+	return payload, nil
 }
 
 func resourceNsxtPolicyIPPoolBlockSubnetRead(d *schema.ResourceData, m interface{}) error {
@@ -167,9 +225,20 @@ func resourceNsxtPolicyIPPoolBlockSubnetRead(d *schema.ResourceData, m interface
 	d.Set("path", blockSubnet.Path)
 	d.Set("revision", blockSubnet.Revision)
 	d.Set("auto_assign_gateway", blockSubnet.AutoAssignGateway)
-	d.Set("size", blockSubnet.Size)
+	_, legacySizeInState := d.GetOk("size")
+	_, subnetSizeInState := d.GetOk("subnet_size")
+	if subnetSizeInState || (!legacySizeInState && (blockSubnet.Size == nil || *blockSubnet.Size <= 0)) {
+		if err := d.Set("subnet_size", blockSubnet.SubnetSize); err != nil {
+			return err
+		}
+	} else if err := d.Set("size", blockSubnet.Size); err != nil {
+		return err
+	}
 	d.Set("pool_path", poolPath)
 	d.Set("block_path", blockSubnet.IpBlockPath)
+	if err := d.Set("allocation_range_size", blockSubnet.AllocationRangeSize); err != nil {
+		return err
+	}
 
 	return nil
 }

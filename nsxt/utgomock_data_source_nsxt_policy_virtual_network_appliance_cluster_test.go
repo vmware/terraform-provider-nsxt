@@ -84,6 +84,7 @@ func TestMockDataSourceNsxtPolicyVirtualNetworkApplianceClusterRead(t *testing.T
 		edgePath := "/infra/sites/default/enforcement-points/default/edge-transport-nodes/edge-1"
 		appPath := "/infra/sites/default/enforcement-points/default/virtual-network-appliance-clusters/vna-cluster-1/virtual-network-appliances/vna-1"
 		uniqueID := "unique-id-123"
+		memberName := "member-vna-1"
 		modelWithMembers := model.VirtualNetworkApplianceCluster{
 			Id:          &vnaClusterID,
 			DisplayName: &vnaClusterName,
@@ -92,6 +93,7 @@ func TestMockDataSourceNsxtPolicyVirtualNetworkApplianceClusterRead(t *testing.T
 				{
 					AppliancePath:         &appPath,
 					ApplianceUniqueId:     &uniqueID,
+					DisplayName:           &memberName,
 					EdgeTransportNodePath: &edgePath,
 				},
 			},
@@ -112,6 +114,7 @@ func TestMockDataSourceNsxtPolicyVirtualNetworkApplianceClusterRead(t *testing.T
 		mem := members[0].(map[string]interface{})
 		assert.Equal(t, appPath, mem["appliance_path"])
 		assert.Equal(t, uniqueID, mem["appliance_unique_id"])
+		assert.Equal(t, memberName, mem["display_name"])
 		assert.Equal(t, edgePath, mem["edge_transport_node_path"])
 	})
 
