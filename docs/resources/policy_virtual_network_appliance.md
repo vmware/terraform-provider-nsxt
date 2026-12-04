@@ -78,21 +78,21 @@ The following arguments are supported:
 * `description` - (Optional) Description of the resource.
 * `tag` - (Optional) A list of scope + tag pairs to associate with this resource.
 * `nsx_id` - (Optional, ForceNew) The NSX ID of this resource. If omitted, a random UUID is generated.
-* `hostname` - (Optional) Desired hostname or FQDN for the Virtual Network Appliance VM.
+* `hostname` - (Required) Desired hostname or FQDN for the Virtual Network Appliance VM.
 * `failure_domain_path` - (Optional) Policy path of the failure domain for auto-placement of Tier-1 gateways and DHCP servers.
-* `credentials` - (Optional) Credentials for the VNA node. Passwords are write-only (used at deployment time only; not returned by NSX GET responses). This block supports:
+* `credentials` - (Optional) Credentials for the VNA node. NSX accepts these write-only passwords during deployment. Use the appliance CLI to change passwords after deployment. Terraform rejects changes to deployment passwords recorded in state. After import, NSX cannot return the original passwords for comparison. This block supports:
     * `cli_password` - (Required) Admin CLI password. Sensitive.
     * `root_password` - (Required) Root user password. Sensitive.
     * `audit_password` - (Optional) Audit user password. Sensitive.
     * `cli_username` - (Computed) CLI admin username returned by NSX.
     * `audit_username` - (Computed) Audit username returned by NSX.
-* `management_interface` - (Optional) Management interface configuration. This block supports:
+* `management_interface` - (Required) Management interface configuration. This block supports:
     * `network_id` - (Required) Distributed portgroup identifier for the management vNIC.
     * `ip_assignment` - (Required) IP assignment specification. Exactly one assignment type must be specified per entry. Supported types for VNA management: `dhcp_v4`, `static_ipv4`, `static_ipv6`. See `nsxt_policy_edge_transport_node` for full sub-argument documentation.
-* `vm_deployment_config` - (Optional) vSphere deployment settings for the VNA VM. This block supports:
-    * `compute_manager_id` - (Optional) NSX compute manager (vCenter) UUID.
-    * `cluster_or_resource_pool_id` - (Optional) vSphere cluster or resource pool identifier.
-    * `datastore_id` - (Optional) vSphere datastore identifier.
+* `vm_deployment_config` - (Required) vSphere deployment settings for the VNA VM. This block supports:
+    * `compute_manager_id` - (Required) NSX compute manager (vCenter) UUID.
+    * `cluster_or_resource_pool_id` - (Required) vSphere cluster or resource pool identifier.
+    * `datastore_id` - (Required) vSphere datastore identifier.
     * `reservation_info` - (Optional) Resource reservation settings. This block supports:
         * `cpu_reservation_in_mhz` - (Optional) CPU reservation in MHz.
         * `cpu_reservation_in_shares` - (Optional) CPU reservation priority shares. One of `EXTRA_HIGH_PRIORITY`, `HIGH_PRIORITY` (default), `NORMAL_PRIORITY`, `LOW_PRIORITY`.
