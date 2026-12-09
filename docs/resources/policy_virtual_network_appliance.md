@@ -12,6 +12,12 @@ A Virtual Network Appliance is a VM deployed by NSX inside a VNA Cluster. It pro
 
 This resource is supported with NSX 9.1.1 onwards.
 
+## Upgrading an existing configuration
+
+Set `hostname`, `management_interface`, and `vm_deployment_config` explicitly.
+The deployment block must include `compute_manager_id`, `cluster_or_resource_pool_id`, and `datastore_id`.
+Use the deployed appliance's values when filling in previously omitted inputs.
+
 ## Example Usage
 
 ```hcl
@@ -78,25 +84,38 @@ The following arguments are supported:
 * `description` - (Optional) Description of the resource.
 * `tag` - (Optional) A list of scope + tag pairs to associate with this resource.
 * `nsx_id` - (Optional, ForceNew) The NSX ID of this resource. If omitted, a random UUID is generated.
-* `hostname` - (Optional) Desired hostname or FQDN for the Virtual Network Appliance VM.
+* `hostname` - (Required) Desired hostname or FQDN for the Virtual Network Appliance VM. The maximum length is 255 characters, with up to 63 characters per label.
 * `failure_domain_path` - (Optional) Policy path of the failure domain for auto-placement of Tier-1 gateways and DHCP servers.
-* `credentials` - (Optional) Credentials for the VNA node. Passwords are write-only (used at deployment time only; not returned by NSX GET responses). This block supports:
+* `credentials` - (Optional) Write-only credentials for VNA deployment. This block supports:
     * `cli_password` - (Required) Admin CLI password. Sensitive.
     * `root_password` - (Required) Root user password. Sensitive.
     * `audit_password` - (Optional) Audit user password. Sensitive.
     * `cli_username` - (Computed) CLI admin username returned by NSX.
     * `audit_username` - (Computed) Audit username returned by NSX.
-* `management_interface` - (Optional) Management interface configuration. This block supports:
+* `management_interface` - (Required) Management interface configuration. This block supports:
     * `network_id` - (Required) Distributed portgroup identifier for the management vNIC.
     * `ip_assignment` - (Required) IP assignment specification. Exactly one assignment type must be specified per entry. Supported types for VNA management: `dhcp_v4`, `static_ipv4`, `static_ipv6`. See `nsxt_policy_edge_transport_node` for full sub-argument documentation.
-* `vm_deployment_config` - (Optional) vSphere deployment settings for the VNA VM. This block supports:
-    * `compute_manager_id` - (Optional) NSX compute manager (vCenter) UUID.
-    * `cluster_or_resource_pool_id` - (Optional) vSphere cluster or resource pool identifier.
-    * `datastore_id` - (Optional) vSphere datastore identifier.
+* `vm_deployment_config` - (Required) vSphere deployment settings for the VNA VM. This block supports:
+    * `compute_manager_id` - (Required) NSX compute manager (vCenter) UUID.
+    * `cluster_or_resource_pool_id` - (Required) vSphere cluster or resource pool identifier.
+    * `datastore_id` - (Required) vSphere datastore identifier.
     * `reservation_info` - (Optional) Resource reservation settings. This block supports:
         * `cpu_reservation_in_mhz` - (Optional) CPU reservation in MHz.
         * `cpu_reservation_in_shares` - (Optional) CPU reservation priority shares. One of `EXTRA_HIGH_PRIORITY`, `HIGH_PRIORITY` (default), `NORMAL_PRIORITY`, `LOW_PRIORITY`.
         * `memory_reservation_percentage` - (Optional) Memory reservation percentage (0-100, default 100).
+
+## Resetting a password after deployment
+
+Use the NSX Manager transport-node password reset API.
+[NSX REST API reference](https://developer.broadcom.com/xapis/nsx-t-data-center-rest-api/latest/system_administration_configuration_fabric_nodes_user_management_users.html)
+
+```text
+POST /api/v1/transport-nodes/{transport-node-id}/node/users/{userid}?action=reset_password
+```
+
+Keep the original deployment inputs in Terraform after an out-of-band reset.
+Terraform rejects adding credentials to a deployed appliance and editing or removing deployment passwords recorded in state.
+After import, NSX cannot return the original passwords for comparison.
 
 ## Attributes Reference
 
