@@ -5,6 +5,7 @@
 package nsxt
 
 import (
+	"context"
 	"fmt"
 	"log"
 
@@ -29,10 +30,11 @@ var dnsRuleActionTypeValues = []string{
 
 func resourceNsxtPolicyDnsRule() *schema.Resource {
 	return &schema.Resource{
-		Create: resourceNsxtPolicyDnsRuleCreate,
-		Read:   resourceNsxtPolicyDnsRuleRead,
-		Update: resourceNsxtPolicyDnsRuleUpdate,
-		Delete: resourceNsxtPolicyDnsRuleDelete,
+		Create:        resourceNsxtPolicyDnsRuleCreate,
+		Read:          resourceNsxtPolicyDnsRuleRead,
+		Update:        resourceNsxtPolicyDnsRuleUpdate,
+		Delete:        resourceNsxtPolicyDnsRuleDelete,
+		CustomizeDiff: validateDnsRuleMembershipDiff,
 		Importer: &schema.ResourceImporter{
 			State: nsxtParentPathResourceImporter,
 		},
@@ -63,7 +65,8 @@ func resourceNsxtPolicyDnsRule() *schema.Resource {
 				Optional: true,
 				MaxItems: 3,
 				Elem: &schema.Schema{
-					Type: schema.TypeString,
+					Type:         schema.TypeString,
+					ValidateFunc: validateDnsUpstreamAddress,
 				},
 				Description: "Upstream DNS server IPs for FORWARD rules. Mutually exclusive with shared_zone_path.",
 			},
@@ -132,6 +135,9 @@ func policyDnsRuleFromSchema(d *schema.ResourceData) model.DnsRule {
 // FORWARD with shared_zone_path set (in which case patterns are derived from
 // the shared zone).
 func validateDnsRuleActionConstraints(obj model.DnsRule) error {
+	if err := validateDnsRuleMembership(*obj.ActionType, len(obj.UpstreamServers)); err != nil {
+		return err
+	}
 	hasUpstream := len(obj.UpstreamServers) > 0
 	hasSharedZone := obj.SharedZonePath != nil && *obj.SharedZonePath != ""
 
@@ -149,6 +155,23 @@ func validateDnsRuleActionConstraints(obj model.DnsRule) error {
 
 	if len(obj.DomainPatterns) == 0 {
 		return fmt.Errorf("domain_patterns is required unless action_type is FORWARD and shared_zone_path is set")
+	}
+	return nil
+}
+
+// Create and Update recheck the action and upstream servers once they are resolved.
+func validateDnsRuleMembershipDiff(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if !d.NewValueKnown("action_type") {
+		return nil
+	}
+	action, _ := d.Get("action_type").(string)
+	servers, _ := d.Get("upstream_servers").([]interface{})
+	return validateDnsRuleMembership(action, len(servers))
+}
+
+func validateDnsRuleMembership(action string, upstreamCount int) error {
+	if action == model.DnsRule_ACTION_TYPE_UPDATE_MEMBERSHIP && upstreamCount > 0 {
+		return fmt.Errorf("upstream_servers is not allowed when action_type is UPDATE_MEMBERSHIP")
 	}
 	return nil
 }

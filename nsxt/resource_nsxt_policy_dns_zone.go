@@ -5,6 +5,7 @@
 package nsxt
 
 import (
+	"context"
 	"fmt"
 	"log"
 
@@ -24,10 +25,11 @@ var policyDnsZonePathExample = "/orgs/[org]/projects/[project]/dns-services/[dns
 
 func resourceNsxtPolicyDnsZone() *schema.Resource {
 	return &schema.Resource{
-		Create: resourceNsxtPolicyDnsZoneCreate,
-		Read:   resourceNsxtPolicyDnsZoneRead,
-		Update: resourceNsxtPolicyDnsZoneUpdate,
-		Delete: resourceNsxtPolicyDnsZoneDelete,
+		Create:        resourceNsxtPolicyDnsZoneCreate,
+		Read:          resourceNsxtPolicyDnsZoneRead,
+		Update:        resourceNsxtPolicyDnsZoneUpdate,
+		Delete:        resourceNsxtPolicyDnsZoneDelete,
+		CustomizeDiff: validateDnsZoneSoaDiff,
 		Importer: &schema.ResourceImporter{
 			State: nsxtParentPathResourceImporter,
 		},
@@ -80,28 +82,32 @@ func resourceNsxtPolicyDnsZone() *schema.Resource {
 							Description: "Zone administrator email in DNS format (must not end with a trailing dot).",
 						},
 						"serial_number": {
-							Type:        schema.TypeInt,
-							Optional:    true,
-							Computed:    true,
-							Description: "Zone serial number.",
+							ValidateFunc: validateDnsSoaUint32,
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							Description:  "Zone serial number.",
 						},
 						"refresh_interval": {
-							Type:        schema.TypeInt,
-							Optional:    true,
-							Computed:    true,
-							Description: "Interval in seconds for secondary nameservers to refresh zone data.",
+							ValidateFunc: validateDnsSoaUint32,
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							Description:  "Interval in seconds for secondary nameservers to refresh zone data.",
 						},
 						"retry_interval": {
-							Type:        schema.TypeInt,
-							Optional:    true,
-							Computed:    true,
-							Description: "Interval in seconds for secondary nameservers to retry a failed refresh.",
+							ValidateFunc: validateDnsSoaUint32,
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							Description:  "Interval in seconds for secondary nameservers to retry a failed refresh.",
 						},
 						"expire_time": {
-							Type:        schema.TypeInt,
-							Optional:    true,
-							Computed:    true,
-							Description: "Time in seconds after which secondary nameservers stop serving zone data.",
+							ValidateFunc: validateDnsSoaUint32,
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							Description:  "Time in seconds after which secondary nameservers stop serving zone data.",
 						},
 						"negative_cache_ttl": {
 							Type:         schema.TypeInt,
@@ -115,6 +121,52 @@ func resourceNsxtPolicyDnsZone() *schema.Resource {
 			},
 		},
 	}
+}
+
+func validateDnsSoaUint32(value interface{}, key string) ([]string, []error) {
+	n, ok := value.(int)
+	if !ok || n < 1 || int64(n) > 4294967295 {
+		return nil, []error{fmt.Errorf("%s must be between 1 and 4294967295", key)}
+	}
+	return nil, nil
+}
+
+// Create and Update recheck SOA timer ordering once planned values are resolved.
+func validateDnsZoneSoaDiff(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if !d.HasChange("soa") {
+		return nil
+	}
+	timer := func(name string) int64 {
+		if n, ok := d.GetOk("soa.0." + name); ok {
+			if seconds, ok := n.(int); ok {
+				return int64(seconds)
+			}
+		}
+		return 0
+	}
+	return validateDnsSoaTimers(timer("retry_interval"),
+		timer("refresh_interval"), timer("expire_time"))
+}
+
+// validateDnsSoaTimers compares available timers. NSX supplies omitted values.
+func validateDnsSoaTimers(retry, refresh, expire int64) error {
+	if (retry > 0 && refresh > 0 && retry >= refresh) ||
+		(refresh > 0 && expire > 0 && refresh >= expire) ||
+		(retry > 0 && expire > 0 && retry >= expire) {
+		return fmt.Errorf("soa timers must satisfy retry_interval < refresh_interval < expire_time")
+	}
+	return nil
+}
+
+func validateDnsZoneSoa(soa *model.DnsZoneSoa) error {
+	timer := func(value *int64) int64 {
+		if value != nil {
+			return *value
+		}
+		return 0
+	}
+	return validateDnsSoaTimers(timer(soa.RetryInterval),
+		timer(soa.RefreshInterval), timer(soa.ExpireTime))
 }
 
 func resourceNsxtPolicyDnsZoneExists(sessionContext utl.SessionContext, parentPath string, id string, connector client.Connector) (bool, error) {
@@ -249,6 +301,9 @@ func resourceNsxtPolicyDnsZoneCreate(d *schema.ResourceData, m interface{}) erro
 	}
 
 	obj := policyDnsZoneFromSchema(d)
+	if err := validateDnsZoneSoa(obj.Soa); err != nil {
+		return err
+	}
 	log.Printf("[INFO] Creating DnsZone with ID %s under %s", id, parentPath)
 
 	c := cliDnsZonesClient(sessionContext, connector)
@@ -308,6 +363,9 @@ func resourceNsxtPolicyDnsZoneUpdate(d *schema.ResourceData, m interface{}) erro
 
 	revision := int64(d.Get("revision").(int))
 	obj := policyDnsZoneFromSchema(d)
+	if err := validateDnsZoneSoa(obj.Soa); err != nil {
+		return err
+	}
 	obj.Revision = &revision
 
 	c := cliDnsZonesClient(sessionContext, connector)

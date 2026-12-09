@@ -7,6 +7,7 @@ package nsxt
 import (
 	"fmt"
 	"log"
+	"net/netip"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -73,7 +74,8 @@ func resourceNsxtPolicyDnsService() *schema.Resource {
 							Optional: true,
 							MaxItems: 3,
 							Elem: &schema.Schema{
-								Type: schema.TypeString,
+								Type:         schema.TypeString,
+								ValidateFunc: validateDnsUpstreamAddress,
 							},
 							Description: "Upstream DNS server IP addresses for catch-all recursive resolution.",
 						},
@@ -92,9 +94,16 @@ func resourceNsxtPolicyDnsService() *schema.Resource {
 	}
 }
 
-// dnsServiceParentsFromPath parses the policy path of a resource nested
-// under a DnsService (e.g. DnsZone, DnsRule) into its org/project/dns-service
-// components.
+func validateDnsUpstreamAddress(value interface{}, key string) ([]string, []error) {
+	input, ok := value.(string)
+	addr, err := netip.ParseAddr(input)
+	if !ok || err != nil || addr.Zone() != "" || !addr.Unmap().IsGlobalUnicast() {
+		return nil, []error{fmt.Errorf("%s must be an IPv4 or IPv6 unicast address", key)}
+	}
+	return nil, nil
+}
+
+// dnsServiceParentsFromPath parses the org, project and DNS service IDs from a policy path.
 func dnsServiceParentsFromPath(parentPath string) (org, project, dnsServiceID string, err error) {
 	parents, pathErr := parseStandardPolicyPathVerifySize(parentPath, 3, policyDnsServicePathExample)
 	if pathErr != nil {
