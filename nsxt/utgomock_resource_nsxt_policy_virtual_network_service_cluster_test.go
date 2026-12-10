@@ -461,10 +461,15 @@ func TestUnitNsxt_resourceNsxtPolicyVirtualNetworkServiceClusterSchema(t *testin
 	assert.NotEmpty(t, errs)
 
 	validate = res.Schema["number_of_nodes"].ValidateFunc
-	_, errs = validate(0, "number_of_nodes")
-	assert.NotEmpty(t, errs)
-	_, errs = validate(2, "number_of_nodes")
-	assert.Empty(t, errs)
+	for _, count := range []int{-2, 0, 3, 5} {
+		_, errs = validate(count, "number_of_nodes")
+		require.Len(t, errs, 1)
+		assert.ErrorContains(t, errs[0], "must be 1 or a positive even number")
+	}
+	for _, count := range []int{1, 2, 4} {
+		_, errs = validate(count, "number_of_nodes")
+		assert.Empty(t, errs)
+	}
 }
 
 func TestUnitNsxt_resourceNsxtPolicyVirtualNetworkServiceClusterImporter(t *testing.T) {

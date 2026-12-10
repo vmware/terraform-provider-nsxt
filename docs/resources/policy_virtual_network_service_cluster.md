@@ -53,12 +53,12 @@ The following arguments are supported:
 * `site_path` - (Optional) The path of the site this cluster belongs to. `path` field of the existing `nsxt_policy_site` can be used here. Defaults to default site path. Changing this forces a new resource.
 * `enforcement_point` - (Optional) The ID of enforcement point under given `site_path` to manage the cluster. Defaults to `default`. Changing this forces a new resource.
 * `node_form_factor` - (Optional, Computed) The form factor of the Virtual Network Service nodes in the cluster. Supported values: `SMALL`, `MEDIUM`, `LARGE`.
-* `number_of_nodes` - (Optional, Computed) Number of Virtual Network Service nodes to deploy in the cluster. Must be at least 1.
+* `number_of_nodes` - (Optional, Computed) Number of Virtual Network Service nodes to deploy in the cluster. Specify `1` or a positive even number. When omitted, NSX determines the value.
 * `bfd_profile_path` - (Optional, Computed) Policy path of the BFD profile applied to all Service Hosts in this cluster. If not set, NSX applies a default profile.
 * `default_project_service_allocation` - (Optional, Computed) When set to `true`, the cluster is available for default project service allocation.
 * `vsphere_deployment_config` - (Required) Exactly one vSphere deployment configuration must be supplied, matching the NSX API requirement. Keep this block in configuration for existing and imported clusters. Each block supports:
     * `compute_manager_id` - (Required) The NSX assigned identifier of the vCenter server registered with NSX (for example `id` of the `nsxt_compute_manager` data source).
-    * `cluster_ids` - (Required) Set of vCenter clusters on which the Virtual Network Service nodes are deployed. All hosts in the specified clusters must have NSX fabric prepared.
+    * `cluster_ids` - (Required) Set of vCenter clusters on which the Virtual Network Service nodes are deployed. All hosts in the specified clusters must have NSX fabric prepared. NSX allows only one VNS cluster per vSphere cluster.
     * `fault_domain_ids` - (Optional) Set of infrastructure fault domains or fault domain groups restricting the deployment within the clusters.
 
 ## Attributes Reference

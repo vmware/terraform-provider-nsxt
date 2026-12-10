@@ -73,8 +73,8 @@ func resourceNsxtPolicyVirtualNetworkServiceCluster() *schema.Resource {
 				Type:         schema.TypeInt,
 				Optional:     true,
 				Computed:     true,
-				Description:  "Number of Virtual Network Service nodes to deploy in the cluster",
-				ValidateFunc: validation.IntAtLeast(1),
+				Description:  "Number of Virtual Network Service nodes to deploy: 1 or a positive even number",
+				ValidateFunc: validateVNSClusterNodeCount,
 			},
 			"bfd_profile_path": {
 				Type:         schema.TypeString,
@@ -142,6 +142,15 @@ func setVNSClusterDeploymentConfigInSchema(d *schema.ResourceData, cfgs []model.
 		list = append(list, entry)
 	}
 	return d.Set("vsphere_deployment_config", list)
+}
+
+// validateVNSClusterNodeCount checks explicitly configured node counts.
+func validateVNSClusterNodeCount(value interface{}, key string) ([]string, []error) {
+	count, ok := value.(int)
+	if !ok || (count != 1 && (count <= 0 || count%2 != 0)) {
+		return nil, []error{fmt.Errorf("%s must be 1 or a positive even number, got %v", key, value)}
+	}
+	return nil, nil
 }
 
 func getVNSClusterDeploymentConfigFromSchema(d *schema.ResourceData) []model.VirtualNetworkServiceDeploymentConfig {
