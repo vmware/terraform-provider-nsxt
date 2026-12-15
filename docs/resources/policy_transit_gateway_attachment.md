@@ -34,8 +34,7 @@ resource "nsxt_policy_transit_gateway_attachment" "test_tgw_att" {
   parent_path     = data.nsxt_policy_transit_gateway.test_tgw.path
   connection_path = nsxt_policy_gateway_connection.test_gw_conn.path
 
-  admin_state = "UP"
-  urpf_mode   = "STRICT"
+  urpf_mode = "STRICT"
 
   route_advertisement_types = ["PUBLIC", "TGW_PRIVATE"]
 }
@@ -93,6 +92,7 @@ resource "nsxt_policy_transit_gateway_attachment" "test_tgw_att" {
   display_name = "tf_test_tgw_att"
   parent_path  = data.nsxt_policy_transit_gateway.test_tgw.path
   cna_path     = nsxt_policy_project_centralized_network_attachment.test_cna.path
+  admin_state  = "UP"
 }
 ```
 
@@ -107,7 +107,7 @@ The following arguments are supported:
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the resource.
 * `connection_path` - (Optional) Policy path of the transit gateway external connection (e.g. a `nsxt_policy_gateway_connection`). Exactly one of `connection_path` or `cna_path` must be provided.
 * `cna_path` - (Optional) Policy path to a centralized network attachment. Exactly one of `connection_path` or `cna_path` must be provided.
-* `admin_state` - (Optional/Computed) Administrative state of the attachment interface. Accepted values: `UP`, `DOWN`.
+* `admin_state` - (Optional/Computed) Administrative state of the CNA uplink interface. Configure this argument only with `cna_path`. Omit it when using `connection_path`. Accepted values: `UP`, `DOWN`.
 * `urpf_mode` - (Optional/Computed) Unicast Reverse Path Forwarding mode. Accepted values: `NONE`, `STRICT`.
 * `route_advertisement_types` - (Optional/Computed) List of route types to advertise from this attachment. Accepted values: `PUBLIC` (subnets and NAT IPs from external networks), `TGW_PRIVATE` (transit gateway private subnets, only advertised when `allow_private` is set on the BGP neighbor). Defaults to `["PUBLIC"]` when not specified.
 
