@@ -35,7 +35,7 @@ The following arguments are supported:
     * `description` - (Optional) Description of this resource.
     * `display_name` - (Optional) The display name of this resource. Defaults to ID if not set.
     * `member_index` - (Optional) System generated index for cluster member.
-    * `transport_node_id` - (Optional) UUID of edge transport node.
+    * `transport_node_id` - (Required) UUID of edge transport node.
 
 ## Attributes Reference
 

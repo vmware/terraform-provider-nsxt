@@ -17,8 +17,7 @@ resource "nsxt_policy_edge_transport_node" "test" {
   description  = "Terraform deployed Edge appliance"
 
   appliance_config {
-    allow_ssh_root_login = true
-    enable_ssh           = true
+    enable_ssh = true
   }
   credentials {
     cli_password  = var.CLI_PASSWORD
