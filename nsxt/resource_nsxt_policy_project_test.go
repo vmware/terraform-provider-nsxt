@@ -113,7 +113,7 @@ func TestAccResourceNsxtPolicyProject_900basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				// Create: Set T0, Ext GW connection, Ext IPv4 Block, activate default DFW
-				Config: testAccNsxtPolicyProjectTemplate900(true, true, true, true),
+				Config: testAccNsxtPolicyProjectTemplate900(project900Route, true, true, true, true),
 				Check: resource.ComposeTestCheckFunc(
 					runChecksNsx410(testResourceName, accTestPolicyProjectCreateAttributes, expectedValuesStep1),
 					runChecksNsx411(testResourceName, expectedValuesStep1),
@@ -123,7 +123,7 @@ func TestAccResourceNsxtPolicyProject_900basic(t *testing.T) {
 			},
 			{
 				// Update: Set T0, Ext GW connection, No Ext IPv4 Block, disable default DFW
-				Config: testAccNsxtPolicyProjectTemplate900(false, true, false, false),
+				Config: testAccNsxtPolicyProjectTemplate900(project900Route, false, true, false, false),
 				Check: resource.ComposeTestCheckFunc(
 					runChecksNsx410(testResourceName, accTestPolicyProjectUpdateAttributes, expectedValuesStep2),
 					runChecksNsx411(testResourceName, expectedValuesStep2),
@@ -225,7 +225,7 @@ func TestAccResourceNsxtPolicyProject_910basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				// Create: Set T0, Ext GW connection, Ext IPv4 Block, activate default DFW
-				Config: testAccNsxtPolicyProjectTemplate910(createAttrs, updateAttrs, true, true, true, true),
+				Config: testAccNsxtPolicyProjectTemplate910(project910Route, createAttrs, updateAttrs, true, true, true, true),
 				Check: resource.ComposeTestCheckFunc(
 					runChecksNsx410(testResourceName, createAttrs, expectedValuesStep1),
 					runChecksNsx411(testResourceName, expectedValuesStep1),
@@ -236,7 +236,7 @@ func TestAccResourceNsxtPolicyProject_910basic(t *testing.T) {
 			},
 			{
 				// Update: Set T0, Ext GW connection, No Ext IPv4 Block, disable default DFW
-				Config: testAccNsxtPolicyProjectTemplate910(createAttrs, updateAttrs, false, true, false, false),
+				Config: testAccNsxtPolicyProjectTemplate910(project910Route, createAttrs, updateAttrs, false, true, false, false),
 				Check: resource.ComposeTestCheckFunc(
 					runChecksNsx410(testResourceName, updateAttrs, expectedValuesStep2),
 					runChecksNsx411(testResourceName, expectedValuesStep2),
@@ -296,7 +296,7 @@ func TestAccResourceNsxtPolicyProject_920basic(t *testing.T) {
 		},
 		Steps: []resource.TestStep{
 			{
-				Config: testAccNsxtPolicyProjectTemplate920(createAttrs, updateAttrs, true, true, true, true, true, false),
+				Config: testAccNsxtPolicyProjectTemplate920(project920Route, createAttrs, updateAttrs, true, true, true, true, true, false),
 				Check: resource.ComposeTestCheckFunc(
 					runChecksNsx410(testResourceName, createAttrs, expectedValuesStep1),
 					runChecksNsx411(testResourceName, expectedValuesStep1),
@@ -307,7 +307,7 @@ func TestAccResourceNsxtPolicyProject_920basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccNsxtPolicyProjectTemplate920(createAttrs, updateAttrs, false, true, false, false, false, true),
+				Config: testAccNsxtPolicyProjectTemplate920(project920Route, createAttrs, updateAttrs, false, true, false, false, false, true),
 				Check: resource.ComposeTestCheckFunc(
 					runChecksNsx410(testResourceName, updateAttrs, expectedValuesStep2),
 					runChecksNsx411(testResourceName, expectedValuesStep2),
@@ -318,7 +318,7 @@ func TestAccResourceNsxtPolicyProject_920basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccNsxtPolicyProjectTemplate920(createAttrs, updateAttrs, false, true, false, false, false, false),
+				Config: testAccNsxtPolicyProjectTemplate920(project920Route, createAttrs, updateAttrs, false, true, false, false, false, false),
 				Check: resource.ComposeTestCheckFunc(
 					runChecksNsx410(testResourceName, updateAttrs, expectedValuesStep2),
 					runChecksNsx411(testResourceName, expectedValuesStep2),
@@ -473,18 +473,16 @@ func testAccNsxtPolicyProjectCheckDestroy(state *terraform.State, displayName st
 	return nil
 }
 
-// testAccPolicyProjectTgwAggregateRoute returns a /24 stable for the given display_name
-// (so multi-step project tests do not reshuffle aggregate_routes) while varying between
-// tests to avoid overlap with other gateway connections on the same Tier-0.
-func testAccPolicyProjectTgwAggregateRoute(displayName string) string {
-	sum := 0
-	for _, c := range displayName {
-		sum += int(c)
-	}
-	third := (sum % 180) + 20
-	fourth := ((sum / 11) % 250) + 1
-	return fmt.Sprintf("10.%d.%d.0/24", third, fourth)
-}
+// Parallel tests share a Tier-0 gateway. Reserve one aggregate route per
+// test and keep it unchanged when the project display name changes.
+const (
+	project900Route              = "10.200.90.0/24"
+	project910Route              = "10.200.91.0/24"
+	project920Route              = "10.200.92.0/24"
+	projectIPv6DataSourceRoute   = "10.200.93.0/24"
+	constraintBasicRoute         = "10.200.94.0/24"
+	constraintInstanceCountRoute = "10.200.95.0/24"
+)
 
 // TODO: Visibility should not be set for 410 tests (attribute exists, different enum values since 411)
 var templateData = `
@@ -564,7 +562,7 @@ func getBasicAttrMap(createAttrs, updateAttrs map[string]string, createFlow, inc
 	return attrMap
 }
 
-func testAccNsxtPolicyProjectTemplate900(createFlow, includeT0GW, includeExternalIPv4Block, activateDefaultDfwRules bool) string {
+func testAccNsxtPolicyProjectTemplate900(aggregateRoute string, createFlow, includeT0GW, includeExternalIPv4Block, activateDefaultDfwRules bool) string {
 	attrMap := getBasicAttrMap(accTestPolicyProjectCreateAttributes, accTestPolicyProjectUpdateAttributes, createFlow, includeT0GW)
 	if includeExternalIPv4Block {
 		attrMap["ExternalIPv4BlockPath"] = "nsxt_policy_ip_block.test_ip_block.path"
@@ -572,7 +570,7 @@ func testAccNsxtPolicyProjectTemplate900(createFlow, includeT0GW, includeExterna
 	attrMap["SetIpBlockVisibility"] = "true"
 	attrMap["ActivateDefaultDfwRules"] = strconv.FormatBool(activateDefaultDfwRules)
 	attrMap["ExternalTGWConnectionPath"] = "nsxt_policy_gateway_connection.test_gw_conn.path"
-	attrMap["TgwAggregateRoute"] = testAccPolicyProjectTgwAggregateRoute(attrMap["DisplayName"])
+	attrMap["TgwAggregateRoute"] = aggregateRoute
 	buffer := new(bytes.Buffer)
 	tmpl, err := template.New("testAccNsxtPolicyProjectTemplate900").Parse(templateData)
 	if err != nil {
@@ -585,7 +583,7 @@ func testAccNsxtPolicyProjectTemplate900(createFlow, includeT0GW, includeExterna
 	return buffer.String()
 }
 
-func testAccNsxtPolicyProjectTemplate910(createAttrs, updateAttrs map[string]string, createFlow, includeT0GW, includeExternalIPv4Block, activateDefaultDfwRules bool) string {
+func testAccNsxtPolicyProjectTemplate910(aggregateRoute string, createAttrs, updateAttrs map[string]string, createFlow, includeT0GW, includeExternalIPv4Block, activateDefaultDfwRules bool) string {
 	attrMap := getBasicAttrMap(createAttrs, updateAttrs, createFlow, includeT0GW)
 	if includeExternalIPv4Block {
 		attrMap["ExternalIPv4BlockPath"] = "nsxt_policy_ip_block.test_ip_block.path"
@@ -593,7 +591,7 @@ func testAccNsxtPolicyProjectTemplate910(createAttrs, updateAttrs map[string]str
 	attrMap["SetIpBlockVisibility"] = "true"
 	attrMap["ActivateDefaultDfwRules"] = strconv.FormatBool(activateDefaultDfwRules)
 	attrMap["ExternalTGWConnectionPath"] = "nsxt_policy_gateway_connection.test_gw_conn.path"
-	attrMap["TgwAggregateRoute"] = testAccPolicyProjectTgwAggregateRoute(attrMap["DisplayName"])
+	attrMap["TgwAggregateRoute"] = aggregateRoute
 	attrMap["PolicyNetworkSpan"] = "nsxt_policy_network_span.netspan.path"
 
 	// Add id_suffix for NSX 9.1+ tests
@@ -611,7 +609,7 @@ func testAccNsxtPolicyProjectTemplate910(createAttrs, updateAttrs map[string]str
 	return buffer.String()
 }
 
-func testAccNsxtPolicyProjectTemplate920(createAttrs, updateAttrs map[string]string, createFlow, includeT0GW, includeExternalIPv4Block, activateDefaultDfwRules, includeIPv6Block, orphanIPv6Block bool) string {
+func testAccNsxtPolicyProjectTemplate920(aggregateRoute string, createAttrs, updateAttrs map[string]string, createFlow, includeT0GW, includeExternalIPv4Block, activateDefaultDfwRules, includeIPv6Block, orphanIPv6Block bool) string {
 	attrMap := getBasicAttrMap(createAttrs, updateAttrs, createFlow, includeT0GW)
 	if includeExternalIPv4Block {
 		attrMap["ExternalIPv4BlockPath"] = "nsxt_policy_ip_block.test_ip_block.path"
@@ -632,7 +630,7 @@ func testAccNsxtPolicyProjectTemplate920(createAttrs, updateAttrs map[string]str
 	attrMap["SetIpBlockVisibility"] = "true"
 	attrMap["ActivateDefaultDfwRules"] = strconv.FormatBool(activateDefaultDfwRules)
 	attrMap["ExternalTGWConnectionPath"] = "nsxt_policy_gateway_connection.test_gw_conn.path"
-	attrMap["TgwAggregateRoute"] = testAccPolicyProjectTgwAggregateRoute(attrMap["DisplayName"])
+	attrMap["TgwAggregateRoute"] = aggregateRoute
 	attrMap["PolicyNetworkSpan"] = "nsxt_policy_network_span.netspan.path"
 	attrMap["IdSuffix"] = "test-suffix"
 
