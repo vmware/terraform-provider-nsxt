@@ -6,6 +6,8 @@ import (
 	"errors"
 
 	vapiProtocolClient_ "github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
+	client2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/global_infra"
+	model2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/model"
 	client0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/infra"
 	model0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 	client1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/orgs/projects/infra"
@@ -22,6 +24,9 @@ func NewSharesClient(sessionContext utl.SessionContext, connector vapiProtocolCl
 
 	case utl.Local:
 		client = client0.NewSharesClient(connector)
+
+	case utl.Global:
+		client = client2.NewSharesClient(connector)
 
 	case utl.Multitenancy:
 		client = client1.NewSharesClient(connector)
@@ -45,6 +50,18 @@ func (c ShareClientContext) Get(shareIdParam string) (model0.Share, error) {
 			return obj, err
 		}
 
+	case utl.Global:
+		client := c.Client.(client2.SharesClient)
+		gmObj, err := client.Get(shareIdParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.ShareBindingType(), model0.ShareBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.Share), nil
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.SharesClient)
 		obj, err = client.Get(utl.DefaultOrgID, c.ProjectID, shareIdParam)
@@ -67,6 +84,10 @@ func (c ShareClientContext) Delete(shareIdParam string) error {
 		client := c.Client.(client0.SharesClient)
 		err = client.Delete(shareIdParam, nil)
 
+	case utl.Global:
+		client := c.Client.(client2.SharesClient)
+		err = client.Delete(shareIdParam, nil)
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.SharesClient)
 		err = client.Delete(utl.DefaultOrgID, c.ProjectID, shareIdParam, nil)
@@ -85,6 +106,15 @@ func (c ShareClientContext) Patch(shareIdParam string, shareParam model0.Share) 
 	case utl.Local:
 		client := c.Client.(client0.SharesClient)
 		err = client.Patch(shareIdParam, shareParam, nil)
+
+	case utl.Global:
+		client := c.Client.(client2.SharesClient)
+		converted, err := utl.ConvertModelBindingType(shareParam, model0.ShareBindingType(), model2.ShareBindingType())
+		if err != nil {
+			return err
+		}
+		err = client.Patch(shareIdParam, converted.(model2.Share), nil)
+		return err
 
 	case utl.Multitenancy:
 		client := c.Client.(client1.SharesClient)
@@ -105,6 +135,22 @@ func (c ShareClientContext) Update(shareIdParam string, shareParam model0.Share)
 	case utl.Local:
 		client := c.Client.(client0.SharesClient)
 		obj, err = client.Update(shareIdParam, shareParam, nil)
+
+	case utl.Global:
+		client := c.Client.(client2.SharesClient)
+		converted, err := utl.ConvertModelBindingType(shareParam, model0.ShareBindingType(), model2.ShareBindingType())
+		if err != nil {
+			return obj, err
+		}
+		gmObj, err := client.Update(shareIdParam, converted.(model2.Share), nil)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.ShareBindingType(), model0.ShareBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.Share), nil
 
 	case utl.Multitenancy:
 		client := c.Client.(client1.SharesClient)

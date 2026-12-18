@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
 	"github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 
@@ -19,6 +21,19 @@ import (
 )
 
 var cliGatewayConnectionsClient = infra.NewGatewayConnectionsClient
+
+func policySpanPathSchema() *metadata.ExtendedSchema {
+	return &metadata.ExtendedSchema{
+		Schema: schema.Schema{
+			Type:         schema.TypeString,
+			Optional:     true,
+			Computed:     true,
+			Description:  "Path of the Global Manager policy span for this resource",
+			ValidateFunc: validation.StringMatch(regexp.MustCompile(`^/global-infra/policy-spans/[^/\s?#]+$`), "expected /global-infra/policy-spans/{id}"),
+		},
+		Metadata: metadata.Metadata{SchemaType: "string", SdkFieldName: "PolicySpanPath", OmitIfEmpty: true},
+	}
+}
 
 var gatewayConnectionSchema = map[string]*metadata.ExtendedSchema{
 	"nsx_id":       metadata.GetExtendedSchema(getNsxIDSchema()),
@@ -64,6 +79,7 @@ var gatewayConnectionSchema = map[string]*metadata.ExtendedSchema{
 			SdkFieldName: "AggregateRoutes",
 		},
 	},
+	"policy_span_path": policySpanPathSchema(),
 	"tier0_path": {
 		Schema: schema.Schema{
 			Type:         schema.TypeString,
@@ -190,7 +206,7 @@ var gatewayConnectionSchema = map[string]*metadata.ExtendedSchema{
 	},
 }
 
-var gatewayConnectionPathExample = "/infra/gateway-connections/[connection]"
+var gatewayConnectionPathExample = "/infra/gateway-connections/[connection] or /global-infra/gateway-connections/[connection]"
 
 func resourceNsxtPolicyGatewayConnection() *schema.Resource {
 	return &schema.Resource{
@@ -208,8 +224,10 @@ func resourceNsxtPolicyGatewayConnection() *schema.Resource {
 func resourceNsxtPolicyGatewayConnectionExists(id string, connector client.Connector, isGlobalManager bool) (bool, error) {
 	var err error
 
-	// For exists check, we use Local client type as default
 	sessionContext := utl.SessionContext{ClientType: utl.Local}
+	if isGlobalManager {
+		sessionContext.ClientType = utl.Global
+	}
 	client := cliGatewayConnectionsClient(sessionContext, connector)
 	if client == nil {
 		return false, fmt.Errorf("unsupported client type")
@@ -224,6 +242,21 @@ func resourceNsxtPolicyGatewayConnectionExists(id string, connector client.Conne
 	}
 
 	return false, logAPIError("Error retrieving resource", err)
+}
+
+// fields maps the Terraform attributes of a span-aware resource to its SDK model.
+func applySpanAwareSchema(d *schema.ResourceData, m interface{}, obj any, fields map[string]*metadata.ExtendedSchema) error {
+	if err := validatePolicySpanManager(d, m); err != nil {
+		return err
+	}
+	return metadata.SchemaToStruct(reflect.ValueOf(obj).Elem(), d, fields, "", nil)
+}
+
+func validatePolicySpanManager(d *schema.ResourceData, m interface{}) error {
+	if _, ok := d.GetOk("policy_span_path"); ok && (!isPolicyGlobalManager(m) || !m.(nsxtClients).supportsFNS()) {
+		return fmt.Errorf("policy_span_path requires Global Manager 9.2 or later")
+	}
+	return nil
 }
 
 func resourceNsxtPolicyGatewayConnectionCreate(d *schema.ResourceData, m interface{}) error {
@@ -245,8 +278,7 @@ func resourceNsxtPolicyGatewayConnectionCreate(d *schema.ResourceData, m interfa
 		Tags:        tags,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, gatewayConnectionSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, gatewayConnectionSchema); err != nil {
 		return err
 	}
 
@@ -319,8 +351,7 @@ func resourceNsxtPolicyGatewayConnectionUpdate(d *schema.ResourceData, m interfa
 		Revision:    &revision,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, gatewayConnectionSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, gatewayConnectionSchema); err != nil {
 		return err
 	}
 	sessionContext := getSessionContext(d, m)

@@ -6,6 +6,8 @@ import (
 	"errors"
 
 	vapiProtocolClient_ "github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
+	client1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/global_infra"
+	model1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/model"
 	client0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/infra"
 	model0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 
@@ -22,6 +24,9 @@ func NewGatewayConnectionsClient(sessionContext utl.SessionContext, connector va
 	case utl.Local:
 		client = client0.NewGatewayConnectionsClient(connector)
 
+	case utl.Global:
+		client = client1.NewGatewayConnectionsClient(connector)
+
 	default:
 		return nil
 	}
@@ -36,6 +41,9 @@ func (c GatewayConnectionClientContext) Delete(gatewayConnectionIdParam string) 
 	case utl.Local:
 		client := c.Client.(client0.GatewayConnectionsClient)
 		err = client.Delete(gatewayConnectionIdParam)
+
+	case utl.Global:
+		err = c.Client.(client1.GatewayConnectionsClient).Delete(gatewayConnectionIdParam)
 
 	default:
 		err = errors.New("invalid infrastructure for model")
@@ -56,6 +64,18 @@ func (c GatewayConnectionClientContext) Get(gatewayConnectionIdParam string) (mo
 			return obj, err
 		}
 
+	case utl.Global:
+		client := c.Client.(client1.GatewayConnectionsClient)
+		gmObj, err := client.Get(gatewayConnectionIdParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model1.GatewayConnectionBindingType(), model0.GatewayConnectionBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.GatewayConnection), nil
+
 	default:
 		return obj, errors.New("invalid infrastructure for model")
 	}
@@ -72,6 +92,18 @@ func (c GatewayConnectionClientContext) List(cursorParam *string, includeMarkFor
 		client := c.Client.(client0.GatewayConnectionsClient)
 		obj, err = client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, pageSizeParam, sortAscendingParam, sortByParam)
 
+	case utl.Global:
+		client := c.Client.(client1.GatewayConnectionsClient)
+		gmObj, err := client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, pageSizeParam, sortAscendingParam, sortByParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model1.GatewayConnectionListResultBindingType(), model0.GatewayConnectionListResultBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.GatewayConnectionListResult), nil
+
 	default:
 		err = errors.New("invalid infrastructure for model")
 	}
@@ -86,6 +118,14 @@ func (c GatewayConnectionClientContext) Patch(gatewayConnectionIdParam string, g
 	case utl.Local:
 		client := c.Client.(client0.GatewayConnectionsClient)
 		err = client.Patch(gatewayConnectionIdParam, gatewayConnectionParam)
+
+	case utl.Global:
+		client := c.Client.(client1.GatewayConnectionsClient)
+		converted, err := utl.ConvertModelBindingType(gatewayConnectionParam, model0.GatewayConnectionBindingType(), model1.GatewayConnectionBindingType())
+		if err != nil {
+			return err
+		}
+		return client.Patch(gatewayConnectionIdParam, converted.(model1.GatewayConnection))
 
 	default:
 		err = errors.New("invalid infrastructure for model")
@@ -102,6 +142,22 @@ func (c GatewayConnectionClientContext) Update(gatewayConnectionIdParam string, 
 	case utl.Local:
 		client := c.Client.(client0.GatewayConnectionsClient)
 		obj, err = client.Update(gatewayConnectionIdParam, gatewayConnectionParam)
+
+	case utl.Global:
+		client := c.Client.(client1.GatewayConnectionsClient)
+		converted, err := utl.ConvertModelBindingType(gatewayConnectionParam, model0.GatewayConnectionBindingType(), model1.GatewayConnectionBindingType())
+		if err != nil {
+			return obj, err
+		}
+		gmObj, err := client.Update(gatewayConnectionIdParam, converted.(model1.GatewayConnection))
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model1.GatewayConnectionBindingType(), model0.GatewayConnectionBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.GatewayConnection), nil
 
 	default:
 		err = errors.New("invalid infrastructure for model")

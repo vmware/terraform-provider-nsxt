@@ -10,6 +10,8 @@ This resource provides a method for the management of a Project.
 
 This resource is applicable to NSX Policy Manager.
 
+Global Manager support is experimental and requires NSX 9.2.0 or later with FNS multitenancy enabled. Set `global_manager = true` on the provider. Global Manager does not expose `default_security_profile` through this API. Omit that block. The provider does not infer a local default span on Global Manager.
+
 ## Example Usage
 
 ```hcl

@@ -6,6 +6,8 @@ import (
 	"errors"
 
 	vapiProtocolClient_ "github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
+	client2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/global_infra/shares"
+	model2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/model"
 	client0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/infra/shares"
 	model0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 	client1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/orgs/projects/infra/shares"
@@ -22,6 +24,9 @@ func NewResourcesClient(sessionContext utl.SessionContext, connector vapiProtoco
 
 	case utl.Local:
 		client = client0.NewResourcesClient(connector)
+
+	case utl.Global:
+		client = client2.NewResourcesClient(connector)
 
 	case utl.Multitenancy:
 		client = client1.NewResourcesClient(connector)
@@ -45,6 +50,18 @@ func (c SharedResourceClientContext) Get(shareIdParam string, sharedResourceIdPa
 			return obj, err
 		}
 
+	case utl.Global:
+		client := c.Client.(client2.ResourcesClient)
+		gmObj, err := client.Get(shareIdParam, sharedResourceIdParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.SharedResourceBindingType(), model0.SharedResourceBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.SharedResource), nil
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.ResourcesClient)
 		obj, err = client.Get(utl.DefaultOrgID, c.ProjectID, shareIdParam, sharedResourceIdParam)
@@ -67,6 +84,10 @@ func (c SharedResourceClientContext) Delete(shareIdParam string, sharedResourceI
 		client := c.Client.(client0.ResourcesClient)
 		err = client.Delete(shareIdParam, sharedResourceIdParam, nil)
 
+	case utl.Global:
+		client := c.Client.(client2.ResourcesClient)
+		err = client.Delete(shareIdParam, sharedResourceIdParam, nil)
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.ResourcesClient)
 		err = client.Delete(utl.DefaultOrgID, c.ProjectID, shareIdParam, sharedResourceIdParam, nil)
@@ -85,6 +106,15 @@ func (c SharedResourceClientContext) Patch(shareIdParam string, sharedResourceId
 	case utl.Local:
 		client := c.Client.(client0.ResourcesClient)
 		err = client.Patch(shareIdParam, sharedResourceIdParam, sharedResourceParam, nil)
+
+	case utl.Global:
+		client := c.Client.(client2.ResourcesClient)
+		converted, err := utl.ConvertModelBindingType(sharedResourceParam, model0.SharedResourceBindingType(), model2.SharedResourceBindingType())
+		if err != nil {
+			return err
+		}
+		err = client.Patch(shareIdParam, sharedResourceIdParam, converted.(model2.SharedResource), nil)
+		return err
 
 	case utl.Multitenancy:
 		client := c.Client.(client1.ResourcesClient)
@@ -105,6 +135,22 @@ func (c SharedResourceClientContext) Update(shareIdParam string, sharedResourceI
 	case utl.Local:
 		client := c.Client.(client0.ResourcesClient)
 		obj, err = client.Update(shareIdParam, sharedResourceIdParam, sharedResourceParam, nil)
+
+	case utl.Global:
+		client := c.Client.(client2.ResourcesClient)
+		converted, err := utl.ConvertModelBindingType(sharedResourceParam, model0.SharedResourceBindingType(), model2.SharedResourceBindingType())
+		if err != nil {
+			return obj, err
+		}
+		gmObj, err := client.Update(shareIdParam, sharedResourceIdParam, converted.(model2.SharedResource), nil)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.SharedResourceBindingType(), model0.SharedResourceBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.SharedResource), nil
 
 	case utl.Multitenancy:
 		client := c.Client.(client1.ResourcesClient)

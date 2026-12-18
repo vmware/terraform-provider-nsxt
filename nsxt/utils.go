@@ -10,6 +10,9 @@ import (
 	"hash/crc32"
 	"log"
 
+	goversion "github.com/hashicorp/go-version"
+	sites_api "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-mp/nsx/sites"
+
 	api_util "github.com/vmware/terraform-provider-nsxt/api/utl"
 	"github.com/vmware/terraform-provider-nsxt/nsxt/util"
 
@@ -162,17 +165,38 @@ func getNSXVersion(connector client.Connector) (string, error) {
 	sessionContext := api_util.SessionContext{ClientType: api_util.Local}
 	client := cliVersionClient(sessionContext, connector)
 	version, err := client.Get()
+	if isNotFoundError(err) {
+		return getNSXSiteVersion(connector)
+	}
 	if err != nil {
 		return "", logAPIError("Failed to retrieve NSX version, please check connectivity and authentication settings of the provider", err)
 
 	}
-	log.Printf("[DEBUG] NSX version is %s", *version.NodeVersion)
+	log.Printf("[DEBUG] NSX node version response received")
 	if version.ProductVersion != nil {
 		return *version.ProductVersion, nil
 	} else if version.NodeVersion != nil {
 		return *version.NodeVersion, nil
 	}
 	return "", logAPIError("Failed to retrieve NSX version, but no error reported by NSX", err)
+}
+
+// getNSXSiteVersion discovers the API compatibility version on deployments
+// such as VMSP that do not expose the legacy node-version API.
+func getNSXSiteVersion(connector client.Connector) (string, error) {
+	site, err := sites_api.NewCompatibilityClient(connector).Get()
+	if err != nil {
+		return "", logAPIError("Failed to retrieve NSX site compatibility version", err)
+	}
+	if site.SiteVersion == nil || *site.SiteVersion == "" {
+		return "", fmt.Errorf("NSX site compatibility response has no site_version")
+	}
+	parsed, err := goversion.NewVersion(*site.SiteVersion)
+	if err != nil {
+		return "", fmt.Errorf("invalid NSX site compatibility version: %w", err)
+	}
+	log.Printf("[DEBUG] NSX site compatibility version is %s", parsed.String())
+	return parsed.String(), nil
 }
 
 func initNSXVersion(connector client.Connector) error {

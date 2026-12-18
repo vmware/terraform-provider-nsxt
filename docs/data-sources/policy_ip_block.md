@@ -10,6 +10,8 @@ This data source provides information about Policy IP Blocks configured on NSX.
 
 This data source is applicable to NSX Policy Manager.
 
+On Global Manager, omit `context` for global scope or set `context.project_id` for a project on NSX 9.2 or later.
+
 ## Example Usage
 
 ```hcl
@@ -33,8 +35,25 @@ data "nsxt_policy_ip_block" "demoblock" {
 }
 ```
 
+## Example Usage - Global Manager
+
+With `global_manager = true`, use the discovered block path when configuring a Global Manager project.
+
+```hcl
+data "nsxt_policy_ip_block" "external" {
+  discovered_site_id = "site-a"
+  display_name       = "external"
+}
+
+resource "nsxt_policy_project" "example" {
+  display_name         = "example"
+  external_ipv4_blocks = [data.nsxt_policy_ip_block.external.path]
+}
+```
+
 ## Argument Reference
 
+* `discovered_site_id` - (Optional) Read from the specified discovered site on Global Manager. Experimental, requires NSX 9.2.0 or later with FNS multitenancy enabled. Omit `context` when using this argument.
 * `id` - (Optional) The ID of IP Block to retrieve.
 * `display_name` - (Optional) The Display Name prefix of the IP Block to retrieve.
 * `context` - (Optional) The context which the object belongs to

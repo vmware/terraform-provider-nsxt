@@ -11,7 +11,12 @@ package nsxt
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	vapiErrors "github.com/vmware/vsphere-automation-sdk-go/lib/vapi/std/errors"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -87,8 +92,6 @@ func TestMockNsxtInitNSXVersion(t *testing.T) {
 		mockSDK, restore := setupVersionMock(ctrl)
 		defer restore()
 
-		// NodeVersion must be non-nil: getNSXVersion unconditionally dereferences
-		// it for a debug log before checking ProductVersion.
 		nodeVersion := "4.1.0.0.0"
 		productVersion := "4.1.0"
 		mockSDK.EXPECT().Get().Return(nsxModel.NodeVersion{NodeVersion: &nodeVersion, ProductVersion: &productVersion}, nil)
@@ -108,4 +111,52 @@ func TestMockNsxtInitNSXVersion(t *testing.T) {
 		err := initNSXVersion(nil)
 		require.Error(t, err)
 	})
+}
+
+func TestMockNsxtVersionDiscoveryFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		nodeErr  error
+		body     string
+		status   int
+		want     string
+		wantErr  string
+		fallback bool
+	}{
+		{"site version", vapiErrors.NotFound{}, `{"site_version":"9.2","compatibility_list":["9.1","9.2"]}`, 200, "9.2.0", "", true},
+		{"missing site version", vapiErrors.NotFound{}, `{}`, 200, "", "no site_version", true},
+		{"invalid site version", vapiErrors.NotFound{}, `{"site_version":"invalid"}`, 200, "", "invalid NSX site", true},
+		{"site API failure", vapiErrors.NotFound{}, `{"error_message":"denied"}`, 403, "", "site compatibility version", true},
+		{"node authentication failure", vapiErrors.Unauthorized{}, "", 200, "", "Failed to retrieve NSX version", false},
+		{"node transport failure", errors.New("connection error"), "", 200, "", "connection error", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockSDK, restore := setupVersionMock(ctrl)
+			t.Cleanup(restore)
+			mockSDK.EXPECT().Get().Return(nsxModel.NodeVersion{}, tc.nodeErr)
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				assert.Equal(t, "/api/v1/sites/compatibility", r.URL.Path)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer server.Close()
+			connector := vapiProtocolClient.NewConnector(server.URL, vapiProtocolClient.UsingRest(nil))
+			got, err := getNSXVersion(connector)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			}
+			if tc.fallback {
+				assert.Equal(t, 1, calls)
+			} else {
+				assert.Zero(t, calls)
+			}
+		})
+	}
 }

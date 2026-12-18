@@ -237,7 +237,8 @@ func resourceNsxtVpcRead(d *schema.ResourceData, m interface{}) error {
 	}
 	var obj *model.Vpc
 	var err error
-	if isCacheEnabledForRead(d, m) {
+	// The cache uses Local Manager search and cannot resolve GM project paths.
+	if !isPolicyGlobalManager(m) && isCacheEnabledForRead(d, m) {
 		obj, _, _, err = CacheAwareResourceRead[model.Vpc](
 			d,
 			m,
