@@ -61,7 +61,7 @@ The following arguments are supported:
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the policy resource.
 * `profile_path` - (Required) The path of the flood protection profile to bind.
 * `group_path` - (Required) The path of the group to bind with the profile.
-* `sequence_number` - (Optional) Sequence number of this profile binding map.
+* `sequence_number` - (Required) Sequence number of this profile binding map.
 
 ## Attributes Reference
 
