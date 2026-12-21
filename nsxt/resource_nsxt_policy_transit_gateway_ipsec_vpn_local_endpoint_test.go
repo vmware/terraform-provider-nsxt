@@ -26,7 +26,7 @@ func TestAccResourceNsxtPolicyTGWIPSecVpnLocalEndpoint_basic(t *testing.T) {
 	testResourceName := "nsxt_policy_transit_gateway_ipsec_vpn_local_endpoint.test"
 	createDisplayName := getAccTestResourceName()
 	updateDisplayName := getAccTestResourceName()
-	prereqName := getAccTestResourceName()
+	prereqs := testAccNsxtPolicyTGWIPSecVpnLocalEndpointPrerequisites(getAccTestResourceName(), "10.110.4.0/22")
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t)
@@ -39,7 +39,7 @@ func TestAccResourceNsxtPolicyTGWIPSecVpnLocalEndpoint_basic(t *testing.T) {
 		},
 		Steps: []resource.TestStep{
 			{
-				Config: testAccNsxtPolicyTGWIPSecVpnLocalEndpointTemplate(true, createDisplayName, prereqName),
+				Config: prereqs + testAccNsxtPolicyTGWIPSecVpnLocalEndpointTemplate(true, createDisplayName),
 				Check: resource.ComposeTestCheckFunc(
 					testAccNsxtPolicyTGWIPSecVpnLocalEndpointExists(createDisplayName, testResourceName),
 					resource.TestCheckResourceAttr(testResourceName, "display_name", createDisplayName),
@@ -54,7 +54,7 @@ func TestAccResourceNsxtPolicyTGWIPSecVpnLocalEndpoint_basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccNsxtPolicyTGWIPSecVpnLocalEndpointTemplate(false, updateDisplayName, prereqName),
+				Config: prereqs + testAccNsxtPolicyTGWIPSecVpnLocalEndpointTemplate(false, updateDisplayName),
 				Check: resource.ComposeTestCheckFunc(
 					testAccNsxtPolicyTGWIPSecVpnLocalEndpointExists(updateDisplayName, testResourceName),
 					resource.TestCheckResourceAttr(testResourceName, "display_name", updateDisplayName),
@@ -69,7 +69,7 @@ func TestAccResourceNsxtPolicyTGWIPSecVpnLocalEndpoint_basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccNsxtPolicyTGWIPSecVpnLocalEndpointMinimalistic(updateDisplayName, prereqName),
+				Config: prereqs + testAccNsxtPolicyTGWIPSecVpnLocalEndpointMinimalistic(updateDisplayName),
 				Check: resource.ComposeTestCheckFunc(
 					testAccNsxtPolicyTGWIPSecVpnLocalEndpointExists(createDisplayName, testResourceName),
 					resource.TestCheckResourceAttr(testResourceName, "description", ""),
@@ -85,7 +85,7 @@ func TestAccResourceNsxtPolicyTGWIPSecVpnLocalEndpoint_basic(t *testing.T) {
 
 func TestAccResourceNsxtPolicyTGWIPSecVpnLocalEndpoint_importBasic(t *testing.T) {
 	name := getAccTestResourceName()
-	prereqName := getAccTestResourceName()
+	prereqs := testAccNsxtPolicyTGWIPSecVpnLocalEndpointPrerequisites(getAccTestResourceName(), "10.110.8.0/22")
 	testResourceName := "nsxt_policy_transit_gateway_ipsec_vpn_local_endpoint.test"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -100,7 +100,7 @@ func TestAccResourceNsxtPolicyTGWIPSecVpnLocalEndpoint_importBasic(t *testing.T)
 		},
 		Steps: []resource.TestStep{
 			{
-				Config: testAccNsxtPolicyTGWIPSecVpnLocalEndpointMinimalistic(name, prereqName),
+				Config: prereqs + testAccNsxtPolicyTGWIPSecVpnLocalEndpointMinimalistic(name),
 			},
 			{
 				ResourceName:      testResourceName,
@@ -161,15 +161,14 @@ func testAccNsxtPolicyTGWIPSecVpnLocalEndpointCheckDestroy(state *terraform.Stat
 	return nil
 }
 
-func testAccNsxtPolicyTGWIPSecVpnLocalEndpointTemplate(createFlow bool, displayName string, prereqName string) string {
+func testAccNsxtPolicyTGWIPSecVpnLocalEndpointTemplate(createFlow bool, displayName string) string {
 	var attrMap map[string]string
 	if createFlow {
 		attrMap = accTestPolicyTGWIPSecVpnLocalEndpointCreateAttributes
 	} else {
 		attrMap = accTestPolicyTGWIPSecVpnLocalEndpointUpdateAttributes
 	}
-	return testAccNsxtPolicyTGWIPSecVpnLocalEndpointPrerequisites(prereqName) +
-		fmt.Sprintf(`
+	return fmt.Sprintf(`
 resource "nsxt_policy_transit_gateway_ipsec_vpn_local_endpoint" "test" {
   parent_path   =  nsxt_policy_transit_gateway_ipsec_vpn_service.test.path
   display_name  = "%s"
@@ -184,8 +183,8 @@ resource "nsxt_policy_transit_gateway_ipsec_vpn_local_endpoint" "test" {
 }`, displayName, attrMap["description"], attrMap["local_id"])
 }
 
-func testAccNsxtPolicyTGWIPSecVpnLocalEndpointMinimalistic(displayName string, prereqName string) string {
-	return testAccNsxtPolicyTGWIPSecVpnLocalEndpointPrerequisites(prereqName) + fmt.Sprintf(`
+func testAccNsxtPolicyTGWIPSecVpnLocalEndpointMinimalistic(displayName string) string {
+	return fmt.Sprintf(`
 resource "nsxt_policy_transit_gateway_ipsec_vpn_local_endpoint" "test" {
   display_name = "%s"
   parent_path   =  nsxt_policy_transit_gateway_ipsec_vpn_service.test.path
@@ -193,7 +192,9 @@ resource "nsxt_policy_transit_gateway_ipsec_vpn_local_endpoint" "test" {
 }`, displayName)
 }
 
-func testAccNsxtPolicyTGWIPSecVpnLocalEndpointPrerequisites(prereqName string) string {
+// Use a separate external CIDR per parallel test. NSX requires unique local
+// endpoint IPs across projects on the same Edge cluster.
+func testAccNsxtPolicyTGWIPSecVpnLocalEndpointPrerequisites(prereqName, externalCIDR string) string {
 	return fmt.Sprintf(`
 data "nsxt_policy_edge_cluster" "test" {
   display_name = "%s"
@@ -238,7 +239,7 @@ resource "nsxt_policy_gateway_connection" "test" {
 
 resource "nsxt_policy_ip_block" "extblk" {
   display_name = "ipsec-testing-extblk"
-  cidr         = "10.110.0.0/22"
+  cidr         = "%s"
   visibility   = "EXTERNAL"
 }
 
@@ -290,5 +291,5 @@ resource "nsxt_policy_transit_gateway_ipsec_vpn_service" "test" {
     tag   = "tag1"
   }
   depends_on = [data.nsxt_policy_transit_gateway.test]
-}`, getEdgeClusterName(), prereqName, prereqName, prereqName, prereqName, prereqName)
+}`, getEdgeClusterName(), prereqName, prereqName, externalCIDR, prereqName, prereqName, prereqName)
 }
