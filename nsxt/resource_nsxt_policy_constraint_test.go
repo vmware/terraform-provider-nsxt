@@ -227,7 +227,7 @@ func TestAccResourceNsxtPolicyConstraint_instanceCountRemoveFirst(t *testing.T) 
 }
 
 func testAccNsxtPolicyConstraintThreeInstanceCounts() string {
-	return testAccNsxtPolicyProjectTemplate900(true, true, false, false) + fmt.Sprintf(`
+	return testAccNsxtPolicyProjectTemplate900(constraintInstanceCountRoute, true, true, false, false) + fmt.Sprintf(`
 resource "nsxt_policy_constraint" "test" {
   display_name = "%s"
   description  = "Terraform provisioned Constraint"
@@ -255,7 +255,7 @@ resource "nsxt_policy_constraint" "test" {
 }
 
 func testAccNsxtPolicyConstraintTwoInstanceCounts() string {
-	return testAccNsxtPolicyProjectTemplate900(true, true, false, false) + fmt.Sprintf(`
+	return testAccNsxtPolicyProjectTemplate900(constraintInstanceCountRoute, true, true, false, false) + fmt.Sprintf(`
 resource "nsxt_policy_constraint" "test" {
   display_name = "%s"
   description  = "Terraform provisioned Constraint"
@@ -332,7 +332,7 @@ func testAccNsxtPolicyConstraintTemplate(createFlow bool) string {
 	} else {
 		attrMap = accTestPolicyConstraintUpdateAttributes
 	}
-	return testAccNsxtPolicyProjectTemplate900(true, true, false, false) + fmt.Sprintf(`
+	return testAccNsxtPolicyProjectTemplate900(constraintBasicRoute, true, true, false, false) + fmt.Sprintf(`
 resource "nsxt_policy_constraint" "test" {
   display_name = "%s"
   description  = "%s"

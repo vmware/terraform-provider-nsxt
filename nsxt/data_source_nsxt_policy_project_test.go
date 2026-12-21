@@ -85,7 +85,7 @@ func TestAccDataSourceNsxtPolicyProject_920ipv6Blocks(t *testing.T) {
 }
 
 func testAccDataSourceNsxtPolicyProject920Config(createAttrs, updateAttrs map[string]string) string {
-	return testAccNsxtPolicyProjectTemplate920(createAttrs, updateAttrs, true, true, true, true, true, false) + fmt.Sprintf(`
+	return testAccNsxtPolicyProjectTemplate920(projectIPv6DataSourceRoute, createAttrs, updateAttrs, true, true, true, true, true, false) + fmt.Sprintf(`
 data "nsxt_policy_project" "ds" {
   display_name = "%s"
   depends_on = [nsxt_policy_project.test]
