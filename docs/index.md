@@ -238,7 +238,9 @@ The following arguments are used to configure the provider:
   data sources. For VMC environment, this should be set to `vmc-enforcementpoint`.
   For on-prem deployments, this setting should not be specified.
 * `global_manager` - (Optional) True if this is a global manager endpoint.
-  False by default.
+  False by default. VMSP deployments require the Global Manager ingress FQDN.
+  When the legacy node-version API is unavailable, the provider automatically
+  discovers the API compatibility version through the site compatibility API.
 * `license_keys` - (Optional) List of NSX-T license keys. License keys are applied
   during plan or apply commands. Note that the provider will not remove license keys if
   those are removed from provider config - please clean up licenses manually.

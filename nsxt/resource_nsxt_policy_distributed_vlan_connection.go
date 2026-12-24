@@ -5,6 +5,7 @@
 package nsxt
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"reflect"
@@ -21,12 +22,13 @@ import (
 var cliDistributedVlanConnectionsClient = infra.NewDistributedVlanConnectionsClient
 
 var distributedVlanConnectionSchema = map[string]*metadata.ExtendedSchema{
-	"nsx_id":       metadata.GetExtendedSchema(getNsxIDSchema()),
-	"path":         metadata.GetExtendedSchema(getPathSchema()),
-	"display_name": metadata.GetExtendedSchema(getDisplayNameSchema()),
-	"description":  metadata.GetExtendedSchema(getDescriptionSchema()),
-	"revision":     metadata.GetExtendedSchema(getRevisionSchema()),
-	"tag":          metadata.GetExtendedSchema(getTagsSchema()),
+	"policy_span_path": policySpanPathSchema(),
+	"nsx_id":           metadata.GetExtendedSchema(getNsxIDSchema()),
+	"path":             metadata.GetExtendedSchema(getPathSchema()),
+	"display_name":     metadata.GetExtendedSchema(getDisplayNameSchema()),
+	"description":      metadata.GetExtendedSchema(getDescriptionSchema()),
+	"revision":         metadata.GetExtendedSchema(getRevisionSchema()),
+	"tag":              metadata.GetExtendedSchema(getTagsSchema()),
 	"vlan_id": {
 		Schema: schema.Schema{
 			Type:     schema.TypeInt,
@@ -93,7 +95,7 @@ var distributedVlanConnectionSchema = map[string]*metadata.ExtendedSchema{
 	},
 }
 
-const distributedVlanConnectionPathExample = "/infra/distributed-vlan-connections/[connection]"
+const distributedVlanConnectionPathExample = "/infra/distributed-vlan-connections/[connection] or /global-infra/distributed-vlan-connections/[connection]"
 
 func resourceNsxtPolicyDistributedVlanConnection() *schema.Resource {
 	return &schema.Resource{
@@ -101,6 +103,16 @@ func resourceNsxtPolicyDistributedVlanConnection() *schema.Resource {
 		Read:   resourceNsxtPolicyDistributedVlanConnectionRead,
 		Update: resourceNsxtPolicyDistributedVlanConnectionUpdate,
 		Delete: resourceNsxtPolicyDistributedVlanConnectionDelete,
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, m interface{}) error {
+			if m == nil || !isPolicyGlobalManager(m) || !d.NewValueKnown("subnet_extension_connection") ||
+				!d.NewValueKnown("gateway_addresses") {
+				return nil
+			}
+			if d.Get("subnet_extension_connection") == "DISABLED" && len(d.Get("gateway_addresses").([]interface{})) == 0 {
+				return fmt.Errorf("Global Manager requires at least one gateway_addresses entry when subnet_extension_connection is DISABLED (the default)")
+			}
+			return nil
+		},
 		Importer: &schema.ResourceImporter{
 			State: getPolicyPathResourceImporter(distributedVlanConnectionPathExample),
 		},
@@ -111,8 +123,10 @@ func resourceNsxtPolicyDistributedVlanConnection() *schema.Resource {
 func resourceNsxtPolicyDistributedVlanConnectionExists(id string, connector client.Connector, isGlobalManager bool) (bool, error) {
 	var err error
 
-	// For exists check, we use Local client type as default
 	sessionContext := utl.SessionContext{ClientType: utl.Local}
+	if isGlobalManager {
+		sessionContext.ClientType = utl.Global
+	}
 	client := cliDistributedVlanConnectionsClient(sessionContext, connector)
 	if client == nil {
 		return false, fmt.Errorf("unsupported client type")
@@ -147,8 +161,7 @@ func resourceNsxtPolicyDistributedVlanConnectionCreate(d *schema.ResourceData, m
 		Tags:        tags,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, distributedVlanConnectionSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, distributedVlanConnectionSchema); err != nil {
 		return err
 	}
 
@@ -221,8 +234,7 @@ func resourceNsxtPolicyDistributedVlanConnectionUpdate(d *schema.ResourceData, m
 		Revision:    &revision,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, distributedVlanConnectionSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, distributedVlanConnectionSchema); err != nil {
 		return err
 	}
 	sessionContext := getSessionContext(d, m)

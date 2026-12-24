@@ -737,8 +737,9 @@ func isPolicyPath(policyPath string) bool {
 		return false
 	} else if pathSegs[0] != "" || pathSegs[len(pathSegs)-1] == "" {
 		return false
+	} else if pathSegs[1] == "discovered-sites" {
+		return len(pathSegs) >= 6 && pathSegs[2] != "" && pathSegs[3] == "infra" && pathSegs[4] != ""
 	} else if !strings.Contains(pathSegs[1], "infra") && pathSegs[1] != "orgs" {
-		// must be infra, global-infra or orgs as of now
 		return false
 	}
 	return true

@@ -6,6 +6,8 @@ import (
 	"errors"
 
 	vapiProtocolClient_ "github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
+	client2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/global_infra"
+	model2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/model"
 	client0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/infra"
 	model0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 	client1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/orgs/projects/infra"
@@ -22,6 +24,9 @@ func NewIpBlocksClient(sessionContext utl.SessionContext, connector vapiProtocol
 
 	case utl.Local:
 		client = client0.NewIpBlocksClient(connector)
+
+	case utl.Global:
+		client = client2.NewIpBlocksClient(connector)
 
 	case utl.Multitenancy:
 		client = client1.NewIpBlocksClient(connector)
@@ -45,6 +50,18 @@ func (c IpAddressBlockClientContext) Get(ipBlockIdParam string, ignoreIpblockUsa
 			return obj, err
 		}
 
+	case utl.Global:
+		client := c.Client.(client2.IpBlocksClient)
+		gmObj, err := client.Get(ipBlockIdParam, ignoreIpblockUsageParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.IpAddressBlockBindingType(), model0.IpAddressBlockBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.IpAddressBlock), nil
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.IpBlocksClient)
 		obj, err = client.Get(utl.DefaultOrgID, c.ProjectID, ipBlockIdParam, ignoreIpblockUsageParam)
@@ -67,6 +84,15 @@ func (c IpAddressBlockClientContext) Patch(ipBlockIdParam string, ipAddressBlock
 		client := c.Client.(client0.IpBlocksClient)
 		err = client.Patch(ipBlockIdParam, ipAddressBlockParam)
 
+	case utl.Global:
+		client := c.Client.(client2.IpBlocksClient)
+		converted, err := utl.ConvertModelBindingType(ipAddressBlockParam, model0.IpAddressBlockBindingType(), model2.IpAddressBlockBindingType())
+		if err != nil {
+			return err
+		}
+		err = client.Patch(ipBlockIdParam, converted.(model2.IpAddressBlock))
+		return err
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.IpBlocksClient)
 		err = client.Patch(utl.DefaultOrgID, c.ProjectID, ipBlockIdParam, ipAddressBlockParam)
@@ -87,6 +113,22 @@ func (c IpAddressBlockClientContext) Update(ipBlockIdParam string, ipAddressBloc
 		client := c.Client.(client0.IpBlocksClient)
 		obj, err = client.Update(ipBlockIdParam, ipAddressBlockParam)
 
+	case utl.Global:
+		client := c.Client.(client2.IpBlocksClient)
+		converted, err := utl.ConvertModelBindingType(ipAddressBlockParam, model0.IpAddressBlockBindingType(), model2.IpAddressBlockBindingType())
+		if err != nil {
+			return obj, err
+		}
+		gmObj, err := client.Update(ipBlockIdParam, converted.(model2.IpAddressBlock))
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.IpAddressBlockBindingType(), model0.IpAddressBlockBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.IpAddressBlock), nil
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.IpBlocksClient)
 		obj, err = client.Update(utl.DefaultOrgID, c.ProjectID, ipBlockIdParam, ipAddressBlockParam)
@@ -104,6 +146,10 @@ func (c IpAddressBlockClientContext) Delete(ipBlockIdParam string) error {
 
 	case utl.Local:
 		client := c.Client.(client0.IpBlocksClient)
+		err = client.Delete(ipBlockIdParam)
+
+	case utl.Global:
+		client := c.Client.(client2.IpBlocksClient)
 		err = client.Delete(ipBlockIdParam)
 
 	case utl.Multitenancy:
@@ -125,6 +171,18 @@ func (c IpAddressBlockClientContext) List(cursorParam *string, includeMarkForDel
 	case utl.Local:
 		client := c.Client.(client0.IpBlocksClient)
 		obj, err = client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, pageSizeParam, sortAscendingParam, sortByParam)
+
+	case utl.Global:
+		client := c.Client.(client2.IpBlocksClient)
+		gmObj, err := client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, pageSizeParam, sortAscendingParam, sortByParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.IpAddressBlockListResultBindingType(), model0.IpAddressBlockListResultBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.IpAddressBlockListResult), nil
 
 	case utl.Multitenancy:
 		client := c.Client.(client1.IpBlocksClient)

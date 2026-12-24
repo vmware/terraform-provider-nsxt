@@ -10,6 +10,8 @@ This resource provides a method for the management of a Shared Resource.
 This resource is applicable to NSX Policy Manager.
 This resource is supported with NSX 4.1.1 onwards.
 
+On Global Manager, set `share_path` to the parent share under `/global-infra/shares/{id}`.
+
 ## Example Usage
 
 ```hcl

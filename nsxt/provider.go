@@ -77,6 +77,7 @@ type nsxtClients struct {
 	PolicyEnforcementPoint string
 	PolicyGlobalManager    bool
 	PolicyIsVMC            bool
+	PolicyVersion          string
 	DefaultSpanPath        string
 }
 
@@ -339,6 +340,7 @@ func Provider() *schema.Provider {
 			"nsxt_policy_intrusion_service_policy_rule":                 dataSourceNsxtPolicyIntrusionServicePolicyRule(),
 			"nsxt_policy_intrusion_service_profile":                     dataSourceNsxtPolicyIntrusionServiceProfile(),
 			"nsxt_policy_ip_block":                                      dataSourceNsxtPolicyIPBlock(),
+			"nsxt_policy_ip_block_quota":                                dataSourceNsxtPolicyIPBlockQuota(),
 			"nsxt_policy_ip_discovery_profile":                          dataSourceNsxtPolicyIPDiscoveryProfile(),
 			"nsxt_policy_ip_pool":                                       dataSourceNsxtPolicyIPPool(),
 			"nsxt_policy_ipsec_vpn_dpd_profile":                         dataSourceNsxtPolicyIPSecVpnDpdProfile(),
@@ -377,6 +379,7 @@ func Provider() *schema.Provider {
 			"nsxt_policy_services":                                      dataSourceNsxtPolicyServices(),
 			"nsxt_policy_share":                                         dataSourceNsxtPolicyShare(),
 			"nsxt_policy_site":                                          dataSourceNsxtPolicySite(),
+			"nsxt_policy_span":                                          dataSourceNsxtPolicySpan(),
 			"nsxt_policy_spoofguard_profile":                            dataSourceNsxtPolicySpoofGuardProfile(),
 			"nsxt_policy_tags":                                          dataSourceNsxtTags(),
 			"nsxt_policy_tier0_gateway":                                 dataSourceNsxtPolicyTier0Gateway(),
@@ -560,6 +563,7 @@ func Provider() *schema.Provider {
 			"nsxt_policy_share":                                        resourceNsxtPolicyShare(),
 			"nsxt_policy_shared_resource":                              resourceNsxtPolicySharedResource(),
 			"nsxt_policy_site":                                         resourceNsxtPolicySite(),
+			"nsxt_policy_span":                                         resourceNsxtPolicySpan(),
 			"nsxt_policy_spoof_guard_profile":                          resourceNsxtPolicySpoofGuardProfile("Please use nsxt_policy_spoofguard_profile resource instead"),
 			"nsxt_policy_spoofguard_profile":                           resourceNsxtPolicySpoofGuardProfile(""),
 			"nsxt_policy_static_route":                                 resourceNsxtPolicyStaticRoute(),
@@ -979,7 +983,8 @@ func configurePolicyConnectorData(d *schema.ResourceData, clients *nsxtClients) 
 		}
 	}
 
-	err = initNSXVersion(getStandalonePolicyConnector(*clients, true))
+	clients.PolicyVersion, err = getNSXVersion(getStandalonePolicyConnector(*clients, true))
+	util.NsxVersion = clients.PolicyVersion
 	if err != nil && isVMC {
 		// In case version API does not work for VMC, we workaround by testing version-specific APIs
 		// TODO - remove this when /node/version API works for all auth methods on VMC
@@ -1269,7 +1274,8 @@ func getStandalonePolicyConnector(clients interface{}, withRetry bool) client.Co
 	return getPolicyConnectorWithHeaders(clients, nil, true, withRetry)
 }
 
-func getPolicyConnectorWithHeaders(clients interface{}, customHeaders *map[string]string, standaloneFlow bool, withRetry bool) client.Connector {
+// Optional processors run before authentication headers and HTTP logging.
+func getPolicyConnectorWithHeaders(clients interface{}, customHeaders *map[string]string, standaloneFlow bool, withRetry bool, processors ...core.RequestProcessor) client.Connector {
 	c := clients.(nsxtClients)
 
 	retryFunc := func(retryContext retry.RetryContext) bool {
@@ -1307,7 +1313,10 @@ func getPolicyConnectorWithHeaders(clients interface{}, customHeaders *map[strin
 	}
 
 	connectorOptions := []client.ConnectorOption{client.UsingRest(nil), client.WithHttpClient(c.PolicyHTTPClient)}
-	var requestProcessors []core.RequestProcessor
+	requestProcessors := processors
+	if c.PolicyGlobalManager {
+		requestProcessors = append(requestProcessors, c.routeGMProjectRequest)
+	}
 	var responseAcceptors []core.ResponseAcceptor
 
 	if withRetry {

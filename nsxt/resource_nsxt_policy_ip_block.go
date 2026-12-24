@@ -38,13 +38,14 @@ func resourceNsxtPolicyIPBlock() *schema.Resource {
 		},
 
 		Schema: map[string]*schema.Schema{
-			"nsx_id":       getNsxIDSchema(),
-			"path":         getPathSchema(),
-			"display_name": getDisplayNameSchema(),
-			"description":  getDescriptionSchema(),
-			"revision":     getRevisionSchema(),
-			"tag":          getTagsSchema(),
-			"context":      getContextSchema(false, false, false),
+			"policy_span_path": &policySpanPathSchema().Schema,
+			"nsx_id":           getNsxIDSchema(),
+			"path":             getPathSchema(),
+			"display_name":     getDisplayNameSchema(),
+			"description":      getDescriptionSchema(),
+			"revision":         getRevisionSchema(),
+			"tag":              getTagsSchema(),
+			"context":          getContextSchema(false, false, false),
 			"cidr": {
 				Type:         schema.TypeString,
 				Description:  "Network address and the prefix length which will be associated with a layer-2 broadcast domain",
@@ -123,6 +124,7 @@ func resourceNsxtPolicyIPBlockRead(d *schema.ResourceData, m interface{}) error 
 	setPolicyTagsInSchema(d, block.Tags)
 	d.Set("nsx_id", block.Id)
 	d.Set("path", block.Path)
+	d.Set("policy_span_path", block.PolicySpanPath)
 	d.Set("revision", block.Revision)
 	d.Set("visibility", block.Visibility)
 	if util.NsxVersionHigherOrEqual("9.1.0") {
@@ -168,10 +170,14 @@ func resourceNsxtPolicyIPBlockCreate(d *schema.ResourceData, m interface{}) erro
 	ranges := getAllocationRangeListFromSchema(d.Get("range").([]interface{}))
 	excludedIPs := getAllocationRangeListFromSchema(d.Get("excluded_ips").([]interface{}))
 
+	if err := validatePolicySpanManager(d, m); err != nil {
+		return err
+	}
 	obj := model.IpAddressBlock{
-		DisplayName: &displayName,
-		Description: &description,
-		Tags:        tags,
+		PolicySpanPath: nullIfEmpty(d.Get("policy_span_path").(string)),
+		DisplayName:    &displayName,
+		Description:    &description,
+		Tags:           tags,
 	}
 	if len(visibility) > 0 {
 		obj.Visibility = &visibility
@@ -223,12 +229,16 @@ func resourceNsxtPolicyIPBlockUpdate(d *schema.ResourceData, m interface{}) erro
 	ranges := getAllocationRangeListFromSchema(d.Get("range").([]interface{}))
 	excludedIPs := getAllocationRangeListFromSchema(d.Get("excluded_ips").([]interface{}))
 
+	if err := validatePolicySpanManager(d, m); err != nil {
+		return err
+	}
 	obj := model.IpAddressBlock{
-		Id:          &id,
-		DisplayName: &displayName,
-		Description: &description,
-		Tags:        tags,
-		Revision:    &revision,
+		PolicySpanPath: nullIfEmpty(d.Get("policy_span_path").(string)),
+		Id:             &id,
+		DisplayName:    &displayName,
+		Description:    &description,
+		Tags:           tags,
+		Revision:       &revision,
 	}
 	if len(visibility) > 0 {
 		obj.Visibility = &visibility

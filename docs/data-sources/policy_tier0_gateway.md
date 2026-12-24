@@ -31,6 +31,7 @@ data "nsxt_policy_tier0_gateway" "tier0_gw_gateway_global" {
 
 ## Argument Reference
 
+* `discovered_site_id` - (Optional) Read from the specified discovered site on Global Manager. Experimental, requires NSX 9.2.0 or later with FNS multitenancy enabled. Omit `context` when using this argument.
 * `id` - (Optional) The ID of Tier-0 gateway to retrieve.
 * `display_name` - (Optional) The Display Name prefix of the Tier-0 gateway to retrieve.
 * `context` - (Optional) The context which the object belongs to
