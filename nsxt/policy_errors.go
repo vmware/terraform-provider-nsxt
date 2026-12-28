@@ -113,50 +113,55 @@ func logVapiErrorData(message string, vapiMessages []std.LocalizableMessage, vap
 
 func getInvalidRequestErrorCode(err error) (int64, error) {
 	if vapiError, ok := err.(errors.InvalidRequest); ok {
-		// Connection errors end up here
-		if vapiError.Data == nil {
-			return 0, errors.NotFound{}
-		}
-
-		// ApiError type is identical in all three relevant SDKs - policy, MP and GM
-		var typeConverter = bindings.NewTypeConverter()
-		vapiData, err := typeConverter.ConvertToGolang(vapiError.Data, model.ApiErrorBindingType())
-		if err != nil {
-			return 0, err[0]
-		}
-
-		if apiError, ok := vapiData.(model.ApiError); ok {
-			return *apiError.ErrorCode, nil
-		}
+		return getAPIErrorCode(vapiError.Data)
 	}
-
 	return 0, errors.NotFound{}
 }
 
-func logAPIError(message string, err error) error {
-	if vapiError, ok := err.(errors.InvalidRequest); ok {
-		// Connection errors end up here
-		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
-	}
-	if vapiError, ok := err.(errors.NotFound); ok {
-		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
-	}
-	if vapiError, ok := err.(errors.Unauthorized); ok {
-		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
-	}
-	if vapiError, ok := err.(errors.Unauthenticated); ok {
-		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
-	}
-	if vapiError, ok := err.(errors.InternalServerError); ok {
-		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
-	}
-	if vapiError, ok := err.(errors.ServiceUnavailable); ok {
-		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
-	}
-	if vapiError, ok := err.(errors.ConcurrentChange); ok {
-		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
+func getAPIErrorCode(value *data.StructValue) (int64, error) {
+	if value == nil {
+		return 0, errors.NotFound{}
 	}
 
+	// ApiError is identical in the policy, MP and GM SDKs.
+	converted, errs := bindings.NewTypeConverter().ConvertToGolang(value, model.ApiErrorBindingType())
+	if len(errs) > 0 {
+		return 0, errs[0]
+	}
+	apiError, ok := converted.(model.ApiError)
+	if !ok || apiError.ErrorCode == nil {
+		return 0, errors.NotFound{}
+	}
+	return *apiError.ErrorCode, nil
+}
+
+// The SDK exposes the same error fields on distinct concrete types.
+func asVapiError(err error) (errors.Error, bool) {
+	switch e := err.(type) {
+	case errors.InvalidRequest:
+		return errors.Error(e), true
+	case errors.NotFound:
+		return errors.Error(e), true
+	case errors.Unauthorized:
+		return errors.Error(e), true
+	case errors.Unauthenticated:
+		// Unauthenticated has an additional Challenge field.
+		return errors.Error{Messages: e.Messages, ErrorType: e.ErrorType, Data: e.Data}, true
+	case errors.InternalServerError:
+		return errors.Error(e), true
+	case errors.ServiceUnavailable:
+		return errors.Error(e), true
+	case errors.ConcurrentChange:
+		return errors.Error(e), true
+	default:
+		return errors.Error{}, false
+	}
+}
+
+func logAPIError(message string, err error) error {
+	if vapiError, ok := asVapiError(err); ok {
+		return logVapiErrorData(message, vapiError.Messages, vapiError.ErrorType, vapiError.Data)
+	}
 	return err
 }
 

@@ -119,6 +119,12 @@ func TestUnitNsxt_getInvalidRequestErrorCode(t *testing.T) {
 		assert.True(t, isNotFound)
 	})
 
+	t.Run("InvalidRequest without an error code returns NotFound", func(t *testing.T) {
+		sv := apiErrorToStructValue(t, model.ApiError{})
+		_, err := getInvalidRequestErrorCode(vapiErrors.InvalidRequest{Data: sv})
+		assert.IsType(t, vapiErrors.NotFound{}, err)
+	})
+
 	t.Run("InvalidRequest with valid ApiError data returns code", func(t *testing.T) {
 		code := int64(505)
 		sv := apiErrorToStructValue(t, model.ApiError{ErrorCode: &code})

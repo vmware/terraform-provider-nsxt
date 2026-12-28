@@ -33,6 +33,11 @@ var (
 )
 
 func isVpcServiceEndpointMarkedForDeletionError(err error) bool {
+	// SDK Error() returns only the vAPI type. NSX puts the purge code in Data.
+	if vapiError, ok := asVapiError(err); ok {
+		code, codeErr := getAPIErrorCode(vapiError.Data)
+		return codeErr == nil && code == 500045
+	}
 	return err != nil && strings.Contains(err.Error(), "is marked for deletion")
 }
 

@@ -111,10 +111,14 @@ func TestMockResourceNsxtVpcServiceEndpointCreate(t *testing.T) {
 		mockSDK, restore := setupVpcSvcEpMock(t, ctrl)
 		defer restore()
 
-		markedErr := errors.New("An object with the same path is marked for deletion")
+		message := "An object with the same path is marked for deletion"
+		code := int64(500045)
+		markedErr := vapiErrors.InvalidRequest{Data: apiErrorToStructValue(t, nsxModel.ApiError{ErrorCode: &code, ErrorMessage: &message})}
+
 		gomock.InOrder(
 			mockSDK.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID).Return(nsxModel.VpcServiceEndpoint{}, vapiErrors.NotFound{}),
-			mockSDK.EXPECT().Patch(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID, gomock.Any()).Return(markedErr).Times(2),
+			mockSDK.EXPECT().Patch(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID, gomock.Any()).Return(markedErr),
+			mockSDK.EXPECT().Patch(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID, gomock.Any()).Return(errors.New(message)),
 			mockSDK.EXPECT().Patch(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID, gomock.Any()).Return(nil),
 			mockSDK.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID).Return(vpcSvcEpAPIResponse(), nil),
 		)
@@ -127,6 +131,8 @@ func TestMockResourceNsxtVpcServiceEndpointCreate(t *testing.T) {
 	})
 
 	t.Run("Create does not retry other errors", func(t *testing.T) {
+		code := int64(42)
+		otherErr := vapiErrors.InvalidRequest{Data: apiErrorToStructValue(t, nsxModel.ApiError{ErrorCode: &code})}
 		util.NsxVersion = "9.2.0"
 		defer func() { util.NsxVersion = "" }()
 
@@ -137,7 +143,7 @@ func TestMockResourceNsxtVpcServiceEndpointCreate(t *testing.T) {
 
 		gomock.InOrder(
 			mockSDK.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID).Return(nsxModel.VpcServiceEndpoint{}, vapiErrors.NotFound{}),
-			mockSDK.EXPECT().Patch(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID, gomock.Any()).Return(errors.New("boom")).Times(1),
+			mockSDK.EXPECT().Patch(gomock.Any(), gomock.Any(), gomock.Any(), vpcSvcEpID, gomock.Any()).Return(otherErr).Times(1),
 		)
 
 		res := resourceNsxtVpcServiceEndpoint()
