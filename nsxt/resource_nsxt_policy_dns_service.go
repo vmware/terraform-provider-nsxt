@@ -40,21 +40,31 @@ func resourceNsxtPolicyDnsService() *schema.Resource {
 			"revision":     getRevisionSchema(),
 			"tag":          getTagsSchema(),
 			"context":      getContextSchemaExtended(true, false, false, true),
-			"allocated_listener_ips": {
-				Type:     schema.TypeSet,
+			"service_attachments": {
+				Type:     schema.TypeList,
 				Required: true,
-				MaxItems: 2,
-				Elem: &schema.Schema{
-					Type:         schema.TypeString,
-					ValidateFunc: validatePolicyPath(),
-				},
-				Description: "Set of policy paths to IpAddressAllocation objects providing the listener IP addresses for this DNS service. VPC workloads send DNS queries to these IPs. Maximum of two entries are allowed; if two are provided, one must be IPv4 and one must be IPv6.",
-			},
-			"transit_gateway": {
-				Type:         schema.TypeString,
-				Required:     true,
-				ValidateFunc: validatePolicyPath(),
-				Description:  "Policy path to the transit gateway providing north-south connectivity.",
+				MinItems: 1,
+				MaxItems: 1,
+				Elem: &schema.Resource{Schema: map[string]*schema.Schema{
+					"allocated_ips": {
+						Type:     schema.TypeSet,
+						Required: true,
+						MinItems: 1,
+						MaxItems: 2,
+						Elem: &schema.Schema{
+							Type:         schema.TypeString,
+							ValidateFunc: validatePolicyPath(),
+						},
+						Description: "Policy paths to listener IP allocations. When two paths are specified, use one IPv4 and one IPv6 allocation.",
+					},
+					"transit_gateway": {
+						Type:         schema.TypeString,
+						Required:     true,
+						ValidateFunc: validatePolicyPath(),
+						Description:  "Policy path to the transit gateway providing north-south connectivity.",
+					},
+				}},
+				Description: "The DNS service attachment connecting listener IP allocations to a transit gateway.",
 			},
 			"forwarder_config": {
 				Type:     schema.TypeList,
@@ -132,17 +142,15 @@ func policyDnsServiceFromSchema(d *schema.ResourceData) model.DnsService {
 	displayName := d.Get("display_name").(string)
 	description := d.Get("description").(string)
 	tags := getPolicyTagsFromSchema(d)
-	listenerIPs := getStringListFromSchemaSet(d, "allocated_listener_ips")
+	listenerIPs := getStringListFromSchemaSet(d, "service_attachments.0.allocated_ips")
+	tgw := d.Get("service_attachments.0.transit_gateway").(string)
 
 	obj := model.DnsService{
-		DisplayName:          &displayName,
-		Description:          &description,
-		Tags:                 tags,
-		AllocatedListenerIps: listenerIPs,
+		DisplayName:        &displayName,
+		Description:        &description,
+		Tags:               tags,
+		ServiceAttachments: []model.DnsServiceAttachment{{AllocatedIps: listenerIPs, TransitGateway: &tgw}},
 	}
-
-	tgw := d.Get("transit_gateway").(string)
-	obj.TransitGateway = &tgw
 
 	fwdConfigs := d.Get("forwarder_config").([]interface{})
 	if len(fwdConfigs) > 0 {
@@ -166,15 +174,26 @@ func policyDnsServiceFromSchema(d *schema.ResourceData) model.DnsService {
 	return obj
 }
 
-func policyDnsServiceToSchema(d *schema.ResourceData, obj model.DnsService) {
+func policyDnsServiceToSchema(d *schema.ResourceData, obj model.DnsService) error {
+	if len(obj.ServiceAttachments) != 1 {
+		return fmt.Errorf("DNS service %s requires exactly one attachment", d.Id())
+	}
+	attachment := obj.ServiceAttachments[0]
+	if attachment.TransitGateway == nil || *attachment.TransitGateway == "" || len(attachment.AllocatedIps) < 1 || len(attachment.AllocatedIps) > 2 {
+		return fmt.Errorf("DNS service %s attachment requires a transit gateway and one or two allocated IPs", d.Id())
+	}
+	if err := d.Set("service_attachments", []map[string]interface{}{{
+		"allocated_ips":   attachment.AllocatedIps,
+		"transit_gateway": *attachment.TransitGateway,
+	}}); err != nil {
+		return err
+	}
 	setPolicyTagsInSchema(d, obj.Tags)
 	d.Set("display_name", obj.DisplayName)
 	d.Set("description", obj.Description)
 	d.Set("revision", obj.Revision)
 	d.Set("path", obj.Path)
 	d.Set("nsx_id", obj.Id)
-	d.Set("allocated_listener_ips", obj.AllocatedListenerIps)
-	d.Set("transit_gateway", obj.TransitGateway)
 	if obj.ForwarderConfig != nil {
 		fwdMap := map[string]interface{}{
 			"upstream_servers": obj.ForwarderConfig.UpstreamServers,
@@ -189,6 +208,7 @@ func policyDnsServiceToSchema(d *schema.ResourceData, obj model.DnsService) {
 	} else {
 		d.Set("forwarder_config", nil)
 	}
+	return nil
 }
 
 func resourceNsxtPolicyDnsServiceCreate(d *schema.ResourceData, m interface{}) error {
@@ -238,8 +258,7 @@ func resourceNsxtPolicyDnsServiceRead(d *schema.ResourceData, m interface{}) err
 	if err != nil {
 		return handleReadError(d, "DnsService", id, err)
 	}
-	policyDnsServiceToSchema(d, obj)
-	return nil
+	return policyDnsServiceToSchema(d, obj)
 }
 
 func resourceNsxtPolicyDnsServiceUpdate(d *schema.ResourceData, m interface{}) error {
