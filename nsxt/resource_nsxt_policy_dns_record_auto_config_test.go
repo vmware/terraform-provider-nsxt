@@ -155,10 +155,12 @@ resource "nsxt_policy_ip_block" "test" {
 
 resource "nsxt_policy_dns_service" "parent_svc" {
   %s
-  display_name           = "%s-svc"
-  allocated_listener_ips = [nsxt_policy_project_ip_address_allocation.dns_listener.path]
-  transit_gateway        = nsxt_policy_transit_gateway.dns_tgw.path
-  depends_on             = [nsxt_policy_virtual_network_service_cluster.test]
+  display_name = "%s-svc"
+  service_attachments {
+    allocated_ips   = [nsxt_policy_project_ip_address_allocation.dns_listener.path]
+    transit_gateway = nsxt_policy_transit_gateway.dns_tgw.path
+  }
+  depends_on = [nsxt_policy_virtual_network_service_cluster.test]
 }
 
 resource "nsxt_policy_dns_zone" "parent_zone" {

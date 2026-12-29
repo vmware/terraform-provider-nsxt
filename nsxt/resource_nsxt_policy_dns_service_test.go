@@ -13,15 +13,13 @@ import (
 )
 
 var accTestPolicyDnsServiceCreateAttributes = map[string]string{
-	"display_name":           getAccTestResourceName(),
-	"description":            "terraform created",
-	"allocated_listener_ips": "/orgs/default/projects/${data.nsxt_policy_project.test.id}/ip-address-allocations/listener-ip1",
+	"display_name": getAccTestResourceName(),
+	"description":  "terraform created",
 }
 
 var accTestPolicyDnsServiceUpdateAttributes = map[string]string{
-	"display_name":           getAccTestResourceName(),
-	"description":            "terraform updated",
-	"allocated_listener_ips": "/orgs/default/projects/${data.nsxt_policy_project.test.id}/ip-address-allocations/listener-ip1",
+	"display_name": getAccTestResourceName(),
+	"description":  "terraform updated",
 }
 
 func TestAccResourceNsxtPolicyDnsService_basic(t *testing.T) {
@@ -46,7 +44,7 @@ func TestAccResourceNsxtPolicyDnsService_basic(t *testing.T) {
 					testAccNsxtPolicyDnsServiceExists(testResourceName),
 					resource.TestCheckResourceAttr(testResourceName, "display_name", accTestPolicyDnsServiceCreateAttributes["display_name"]),
 					resource.TestCheckResourceAttr(testResourceName, "description", accTestPolicyDnsServiceCreateAttributes["description"]),
-					resource.TestCheckResourceAttr(testResourceName, "allocated_listener_ips.#", "1"),
+					resource.TestCheckResourceAttr(testResourceName, "service_attachments.0.allocated_ips.#", "1"),
 					resource.TestCheckResourceAttrSet(testResourceName, "nsx_id"),
 					resource.TestCheckResourceAttrSet(testResourceName, "path"),
 					resource.TestCheckResourceAttrSet(testResourceName, "revision"),
@@ -185,9 +183,11 @@ resource "nsxt_policy_dns_service" "test" {
   display_name = "%s"
   description  = "%s"
 
-  allocated_listener_ips = [nsxt_policy_project_ip_address_allocation.dns_listener.path]
-  transit_gateway        = nsxt_policy_transit_gateway.dns_tgw.path
-  depends_on             = [nsxt_policy_virtual_network_service_cluster.test]
+  service_attachments {
+    allocated_ips   = [nsxt_policy_project_ip_address_allocation.dns_listener.path]
+    transit_gateway = nsxt_policy_transit_gateway.dns_tgw.path
+  }
+  depends_on = [nsxt_policy_virtual_network_service_cluster.test]
 
   tag {
     scope = "scope1"
@@ -213,9 +213,11 @@ resource "nsxt_policy_dns_service" "test" {
   %s
   display_name = "%s"
 
-  allocated_listener_ips = [nsxt_policy_project_ip_address_allocation.dns_listener.path]
-  transit_gateway        = nsxt_policy_transit_gateway.dns_tgw.path
-  depends_on             = [nsxt_policy_virtual_network_service_cluster.test]
+  service_attachments {
+    allocated_ips   = [nsxt_policy_project_ip_address_allocation.dns_listener.path]
+    transit_gateway = nsxt_policy_transit_gateway.dns_tgw.path
+  }
+  depends_on = [nsxt_policy_virtual_network_service_cluster.test]
 
   forwarder_config {
     upstream_servers = ["8.8.8.8"]

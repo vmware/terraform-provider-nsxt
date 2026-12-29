@@ -87,9 +87,11 @@ resource "nsxt_policy_dns_service" "project_dns" {
     project_id = data.nsxt_policy_project.demoproj.id
   }
 
-  display_name           = "project-dns-service"
-  allocated_listener_ips = [nsxt_policy_project_ip_address_allocation.listener.path]
-  transit_gateway        = nsxt_policy_transit_gateway.tgw.path
+  display_name = "project-dns-service"
+  service_attachments {
+    allocated_ips   = [nsxt_policy_project_ip_address_allocation.listener.path]
+    transit_gateway = nsxt_policy_transit_gateway.tgw.path
+  }
 }
 
 resource "nsxt_vpc_service_profile" "vpc_dns_service_profile" {
