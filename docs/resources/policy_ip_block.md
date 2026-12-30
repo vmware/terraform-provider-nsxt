@@ -10,6 +10,8 @@ This resource provides a means to configure IP Block on NSX Policy.
 
 This resource is applicable to NSX Policy Manager.
 
+On Global Manager, omit `context` for global scope or set `context.project_id` for a project on NSX 9.2 or later.
+
 ## Example Usage
 
 ```hcl
@@ -81,6 +83,7 @@ resource "nsxt_policy_ip_block" "block1" {
 
 The following arguments are supported:
 
+* `policy_span_path` - (Optional) Global Manager policy span path, such as `/global-infra/policy-spans/east`. Requires NSX 9.2 or later.
 * `display_name` - (Required) The display name for the IP Block.
 * `description` - (Optional) Description of the resource.
 * `cidr` - (Optional) Network address and the prefix length which will be associated with a layer-2 broadcast domain. Either cidr or cidrs should be set.

@@ -10,10 +10,12 @@
 package nsxt
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
@@ -34,6 +36,58 @@ var (
 	distributedVlanConnRevision    = int64(1)
 	distributedVlanConnVlanID      = int64(100)
 )
+
+func TestDistributedVlanConnectionGatewayAddresses(t *testing.T) {
+	t.Run("remove last gateway", func(t *testing.T) {
+		res := resourceNsxtPolicyDistributedVlanConnection()
+		raw := map[string]interface{}{
+			"display_name":      "test",
+			"vlan_id":           12,
+			"gateway_addresses": []interface{}{"192.168.240.1/24"},
+		}
+		current := schema.TestResourceDataRaw(t, res.Schema, raw)
+		current.SetId("test")
+		state := current.State()
+		delete(raw, "gateway_addresses")
+		_, err := res.Diff(context.Background(), state, terraform.NewResourceConfigRaw(raw), nsxtClients{PolicyGlobalManager: true})
+		require.ErrorContains(t, err, "gateway_addresses")
+	})
+
+	const unknown = "74D93920-ED26-11E3-AC10-0800200C9A66"
+	for _, tc := range []struct {
+		name      string
+		mode      string
+		addresses interface{}
+		local     bool
+		wantErr   bool
+	}{
+		{name: "default mode without addresses", wantErr: true},
+		{name: "disabled with empty list", mode: "DISABLED", addresses: []interface{}{}, wantErr: true},
+		{name: "default mode with gateway", addresses: []interface{}{"192.168.240.1/24"}},
+		{name: "L2 extension", mode: "ENABLED_L2"},
+		{name: "L2 and L3 extension", mode: "ENABLED_L2_AND_L3"},
+		{name: "unknown mode", mode: unknown},
+		{name: "unknown addresses", addresses: unknown},
+		{name: "local manager", local: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := map[string]interface{}{"display_name": "test", "vlan_id": 12}
+			if tc.mode != "" {
+				raw["subnet_extension_connection"] = tc.mode
+			}
+			if tc.addresses != nil {
+				raw["gateway_addresses"] = tc.addresses
+			}
+			res := resourceNsxtPolicyDistributedVlanConnection()
+			_, err := res.Diff(context.Background(), nil, terraform.NewResourceConfigRaw(raw), nsxtClients{PolicyGlobalManager: !tc.local})
+			if tc.wantErr {
+				require.ErrorContains(t, err, "gateway_addresses")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
 
 func TestMockResourceNsxtPolicyDistributedVlanConnectionCreate(t *testing.T) {
 	util.NsxVersion = "9.1.0"

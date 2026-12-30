@@ -41,16 +41,36 @@ resource "nsxt_policy_distributed_vlan_connection" "test" {
 }
 ```
 
+## Global Manager example
+
+Use `global_manager = true` with NSX 9.2 or later. Global Manager owns the connection under `/global-infra`.
+Use the connection's `path` in the project's `tgw_external_connections` list.
+
+```hcl
+resource "nsxt_policy_span" "east" {
+  display_name = "east"
+  sites        = ["/global-infra/sites/east"]
+}
+
+resource "nsxt_policy_distributed_vlan_connection" "east" {
+  display_name      = "east-vlan"
+  vlan_id           = 12
+  gateway_addresses = ["192.168.240.1/24"]
+  policy_span_path  = nsxt_policy_span.east.path
+}
+```
+
 ## Argument Reference
 
 The following arguments are supported:
 
+* `policy_span_path` - (Optional) Policy span controlling the distribution of this connection. Requires Global Manager 9.2 or later.
 * `display_name` - (Required) Display name of the resource.
 * `description` - (Optional) Description of the resource.
 * `tag` - (Optional) A list of scope + tag pairs to associate with this resource.
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the resource.
 * `vlan_id` - (Required) Vlan id for external gateway traffic.
-* `gateway_addresses` - (Optional) List of gateway addresses in CIDR format. Only one gateway IP CIDR is allowed for subnet exclusive configuration.
+* `gateway_addresses` - (Optional) List of gateway addresses in CIDR format. Global Manager requires at least one address when `subnet_extension_connection` is `DISABLED` (the default). Only one gateway IP CIDR is allowed for subnet exclusive configuration.
 * `subnet_extension_connection` - (Optional) Controls the connectivity mode for VPC Subnets referencing this distributed VLAN connection. This can be one of `DISABLED`, `ENABLED_L2`, or `ENABLED_L2_AND_L3`. Default is `DISABLED`. This attribute is supported with NSX 9.1.0 onwards.
 * `associated_ip_block_paths` - (Optional) List of IP address block(s) that are associated with the distributed vlan connection. This attribute is supported with NSX 9.1.0 onwards.
 

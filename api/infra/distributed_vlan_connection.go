@@ -6,6 +6,8 @@ import (
 	"errors"
 
 	vapiProtocolClient_ "github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
+	client1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/global_infra"
+	model1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/model"
 	client0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/infra"
 	model0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 
@@ -22,6 +24,9 @@ func NewDistributedVlanConnectionsClient(sessionContext utl.SessionContext, conn
 	case utl.Local:
 		client = client0.NewDistributedVlanConnectionsClient(connector)
 
+	case utl.Global:
+		client = client1.NewDistributedVlanConnectionsClient(connector)
+
 	default:
 		return nil
 	}
@@ -36,6 +41,9 @@ func (c DistributedVlanConnectionClientContext) Delete(distributedVlanConnection
 	case utl.Local:
 		client := c.Client.(client0.DistributedVlanConnectionsClient)
 		err = client.Delete(distributedVlanConnectionIdParam)
+
+	case utl.Global:
+		err = c.Client.(client1.DistributedVlanConnectionsClient).Delete(distributedVlanConnectionIdParam)
 
 	default:
 		err = errors.New("invalid infrastructure for model")
@@ -56,6 +64,18 @@ func (c DistributedVlanConnectionClientContext) Get(distributedVlanConnectionIdP
 			return obj, err
 		}
 
+	case utl.Global:
+		client := c.Client.(client1.DistributedVlanConnectionsClient)
+		gmObj, err := client.Get(distributedVlanConnectionIdParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model1.DistributedVlanConnectionBindingType(), model0.DistributedVlanConnectionBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.DistributedVlanConnection), nil
+
 	default:
 		return obj, errors.New("invalid infrastructure for model")
 	}
@@ -72,6 +92,18 @@ func (c DistributedVlanConnectionClientContext) List(cursorParam *string, includ
 		client := c.Client.(client0.DistributedVlanConnectionsClient)
 		obj, err = client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, pageSizeParam, sortAscendingParam, sortByParam)
 
+	case utl.Global:
+		client := c.Client.(client1.DistributedVlanConnectionsClient)
+		gmObj, err := client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, pageSizeParam, sortAscendingParam, sortByParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model1.DistributedVlanConnectionListResultBindingType(), model0.DistributedVlanConnectionListResultBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.DistributedVlanConnectionListResult), nil
+
 	default:
 		err = errors.New("invalid infrastructure for model")
 	}
@@ -86,6 +118,14 @@ func (c DistributedVlanConnectionClientContext) Patch(distributedVlanConnectionI
 	case utl.Local:
 		client := c.Client.(client0.DistributedVlanConnectionsClient)
 		err = client.Patch(distributedVlanConnectionIdParam, distributedVlanConnectionParam)
+
+	case utl.Global:
+		client := c.Client.(client1.DistributedVlanConnectionsClient)
+		converted, err := utl.ConvertModelBindingType(distributedVlanConnectionParam, model0.DistributedVlanConnectionBindingType(), model1.DistributedVlanConnectionBindingType())
+		if err != nil {
+			return err
+		}
+		return client.Patch(distributedVlanConnectionIdParam, converted.(model1.DistributedVlanConnection))
 
 	default:
 		err = errors.New("invalid infrastructure for model")
@@ -102,6 +142,22 @@ func (c DistributedVlanConnectionClientContext) Update(distributedVlanConnection
 	case utl.Local:
 		client := c.Client.(client0.DistributedVlanConnectionsClient)
 		obj, err = client.Update(distributedVlanConnectionIdParam, distributedVlanConnectionParam)
+
+	case utl.Global:
+		client := c.Client.(client1.DistributedVlanConnectionsClient)
+		converted, err := utl.ConvertModelBindingType(distributedVlanConnectionParam, model0.DistributedVlanConnectionBindingType(), model1.DistributedVlanConnectionBindingType())
+		if err != nil {
+			return obj, err
+		}
+		gmObj, err := client.Update(distributedVlanConnectionIdParam, converted.(model1.DistributedVlanConnection))
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model1.DistributedVlanConnectionBindingType(), model0.DistributedVlanConnectionBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.DistributedVlanConnection), nil
 
 	default:
 		err = errors.New("invalid infrastructure for model")

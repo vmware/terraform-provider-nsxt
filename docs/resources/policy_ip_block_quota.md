@@ -10,6 +10,8 @@ This resource provides a means to configure IP Block Quota on NSX Policy.
 
 This resource is applicable to NSX Policy Manager and is supported with NSX 9.0.0 onwards.
 
+This resource manages an NSX `Limit` with an IP block quota. On Global Manager, omit `context` for global scope or set `context.project_id` for a project on NSX 9.2 or later.
+
 ## Example Usage
 
 ```hcl
@@ -65,6 +67,7 @@ resource "nsxt_policy_ip_block_quota" "small" {
 
 The following arguments are supported:
 
+* `policy_span_path` - (Optional) Global Manager policy span path, such as `/global-infra/policy-spans/east`. Requires NSX 9.2 or later.
 * `context` - (Optional) The context which the object belongs to
           * `project_id` - (Required) The ID of the project which the object belongs to
 * `display_name` - (Required) The display name for the IP Block.

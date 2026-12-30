@@ -32,6 +32,9 @@ func dataSourceNsxtPolicyTransitGateway() *schema.Resource {
 }
 
 func dataSourceNsxtPolicyTransitGatewayRead(d *schema.ResourceData, m interface{}) error {
+	if isPolicyGlobalManager(m) {
+		return dataSourceGMTransitGatewayRead(d, m)
+	}
 	// Using deprecated API because GetOk is not behaving as expected when is_default = "false".
 	// It does not return true for a key that's explicitly set to false.
 	value, defaultOK := d.GetOkExists("is_default")
@@ -64,4 +67,27 @@ func dataSourceNsxtPolicyTransitGatewayRead(d *schema.ResourceData, m interface{
 
 	d.Set("is_default", tgw.IsDefault)
 	return nil
+}
+
+func dataSourceGMTransitGatewayRead(d *schema.ResourceData, m interface{}) error {
+	ctx := getSessionContext(d, m)
+	client := cliTransitGatewaysClient(ctx, getPolicyConnector(m))
+	if client == nil {
+		return policyResourceNotSupportedError()
+	}
+	list := func(cursor *string) ([]model.TransitGateway, *string, error) {
+		page, err := client.List(defaultOrgID, ctx.ProjectID, cursor, nil, nil, nil, nil, nil)
+		return page.Results, page.Cursor, err
+	}
+	obj, err := lookupPolicyObjectWithDefault(d, "TransitGateway",
+		func(id string) (model.TransitGateway, error) { return client.Get(defaultOrgID, ctx.ProjectID, id) },
+		list, func(item model.TransitGateway) *string { return item.DisplayName },
+		func(item model.TransitGateway) *bool { return item.IsDefault })
+	if err != nil {
+		return err
+	}
+	if err := d.Set("is_default", obj.IsDefault); err != nil {
+		return err
+	}
+	return setLookupResult(d, obj.Id, obj.DisplayName, obj.Description, obj.Path)
 }

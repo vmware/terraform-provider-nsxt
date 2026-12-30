@@ -23,10 +23,11 @@ func dataSourceNsxtPolicyTier0Gateway() *schema.Resource {
 		Read: dataSourceNsxtPolicyTier0GatewayRead,
 
 		Schema: map[string]*schema.Schema{
-			"id":           getDataSourceIDSchema(),
-			"display_name": getDataSourceDisplayNameSchema(),
-			"description":  getDataSourceDescriptionSchema(),
-			"path":         getPathSchema(),
+			"discovered_site_id": discoveredSiteSchema(),
+			"id":                 getDataSourceIDSchema(),
+			"display_name":       getDataSourceDisplayNameSchema(),
+			"description":        getDataSourceDescriptionSchema(),
+			"path":               getPathSchema(),
 			"edge_cluster_path": {
 				Type:         schema.TypeString,
 				Description:  "The path of the edge cluster connected to this Tier0 gateway",
@@ -41,6 +42,27 @@ func dataSourceNsxtPolicyTier0Gateway() *schema.Resource {
 }
 
 func dataSourceNsxtPolicyTier0GatewayRead(d *schema.ResourceData, m interface{}) error {
+	if site := d.Get("discovered_site_id").(string); site != "" {
+		if _, ok := d.GetOk("context"); ok {
+			return fmt.Errorf("context cannot be used with discovered_site_id")
+		}
+
+		connector, err := discoveredSiteConnector(m, site)
+		if err != nil {
+			return err
+		}
+		objects := cliTier0sClient(utl.SessionContext{ClientType: utl.Local}, connector)
+		obj, err := lookupPolicyObject(d, "Tier0", objects.Get,
+			func(cursor *string) ([]model.Tier0, *string, error) {
+				page, err := objects.List(cursor, nil, nil, nil, nil, nil, nil)
+				return page.Results, page.Cursor, err
+			}, func(item model.Tier0) *string { return item.DisplayName })
+		if err != nil {
+			return err
+		}
+		d.Set("edge_cluster_path", "")
+		return setLookupResult(d, obj.Id, obj.DisplayName, obj.Description, obj.Path)
+	}
 	connector := getPolicyConnector(m)
 	obj, err := policyDataSourceResourceRead(d, connector, getSessionContext(d, m), "Tier0", nil)
 	if err != nil {

@@ -6,9 +6,10 @@ description: VPC Service Profile data source.
 
 # nsxt_vpc_service_profile
 
-This data source provides information about an inventory Service Profile configured under VPC on NSX.
+This data source looks up a VPC service profile within an NSX project.
 
-This data source is applicable to NSX Policy Manager and is supported with NSX 9.0.0 onwards.
+NSX Policy Manager supports this data source starting with NSX 9.0. Global
+Manager supports it starting with NSX 9.2 when FNS multitenancy is enabled.
 
 ## Example Usage
 
@@ -25,7 +26,23 @@ data "nsxt_vpc_service_profile" "test" {
 }
 ```
 
-## Example Usage: Fetching Default VPC Service Profile Attribute
+## Global Manager Example
+
+Configure the NSX provider with `global_manager = true` and set
+`context.project_id` to the ID of the project that owns the profile.
+This example looks up the `dev-services` profile by its NSX ID.
+
+```hcl
+data "nsxt_vpc_service_profile" "gm" {
+  context {
+    project_id = "dev"
+  }
+
+  id = "dev-services"
+}
+```
+
+## Look Up the Default VPC Service Profile
 
 ```hcl
 data "nsxt_vpc_service_profile" "test" {
@@ -42,10 +59,13 @@ output "nsxt_vpc_service_profile_test" {
 
 ## Argument Reference
 
-* `id` - (Optional) The ID of Service Profile to retrieve.
-* `display_name` - (Optional) The Display Name prefix of the Service Profile to retrieve.
-* `context` - (Required) The context which the object belongs to
-    * `project_id` - (Required) The ID of the project which the object belongs to
+Set exactly one of `id`, `display_name`, or `is_default`.
+
+* `id` - (Optional) NSX ID of the service profile.
+* `display_name` - (Optional) Display name or name prefix. Global Manager lookups prefer an exact match across all pages. If there is no exact match, the prefix must identify a single profile.
+* `is_default` - (Optional) Use `true` for the default profile or `false` for a non-default profile. On Global Manager, the filter must match exactly one profile in the project.
+* `context` - (Required) Project context for the lookup.
+    * `project_id` - (Required) ID of the project that owns the profile.
 
 ## Attributes Reference
 

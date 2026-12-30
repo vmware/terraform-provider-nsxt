@@ -32,6 +32,9 @@ func dataSourceNsxtVpcConnectivityProfile() *schema.Resource {
 }
 
 func dataSourceNsxtVpcConnectivityProfileRead(d *schema.ResourceData, m interface{}) error {
+	if isPolicyGlobalManager(m) {
+		return dataSourceGMVpcConnectivityProfileRead(d, m)
+	}
 	connector := getPolicyConnector(m)
 	// Using deprecated API because GetOk is not behaving as expected when is_default = "false".
 	// It does not return true for a key that's explicitly set to false.
@@ -63,4 +66,29 @@ func dataSourceNsxtVpcConnectivityProfileRead(d *schema.ResourceData, m interfac
 	vpcConProfile := dataValue.(model.VpcConnectivityProfile)
 	d.Set("is_default", vpcConProfile.IsDefault)
 	return nil
+}
+
+func dataSourceGMVpcConnectivityProfileRead(d *schema.ResourceData, m interface{}) error {
+	ctx := getSessionContext(d, m)
+	client := cliVpcConnectivityProfilesClient(ctx, getPolicyConnector(m))
+	if client == nil {
+		return policyResourceNotSupportedError()
+	}
+	list := func(cursor *string) ([]model.VpcConnectivityProfile, *string, error) {
+		page, err := client.List(defaultOrgID, ctx.ProjectID, cursor, nil, nil, nil, nil, nil)
+		return page.Results, page.Cursor, err
+	}
+	obj, err := lookupPolicyObjectWithDefault(d, "VpcConnectivityProfile",
+		func(id string) (model.VpcConnectivityProfile, error) {
+			return client.Get(defaultOrgID, ctx.ProjectID, id)
+		},
+		list, func(item model.VpcConnectivityProfile) *string { return item.DisplayName },
+		func(item model.VpcConnectivityProfile) *bool { return item.IsDefault })
+	if err != nil {
+		return err
+	}
+	if err := d.Set("is_default", obj.IsDefault); err != nil {
+		return err
+	}
+	return setLookupResult(d, obj.Id, obj.DisplayName, obj.Description, obj.Path)
 }

@@ -25,13 +25,35 @@ func dataSourceNsxtVpcSubnet() *schema.Resource {
 
 func dataSourceNsxtVpcSubnetRead(d *schema.ResourceData, m interface{}) error {
 	connector := getPolicyConnector(m)
+	ctx := getSessionContext(d, m)
+	if isPolicyGlobalManager(m) {
+		client := cliVpcSubnetsClient(ctx, connector)
+		if client == nil {
+			return policyResourceNotSupportedError()
+		}
+		parents := getVpcParentsFromContext(ctx)
+		subnet, err := lookupPolicyObject(d, "VpcSubnet",
+			func(id string) (model.VpcSubnet, error) {
+				return client.Get(parents[0], parents[1], parents[2], id)
+			},
+			func(cursor *string) ([]model.VpcSubnet, *string, error) {
+				page, err := client.List(parents[0], parents[1], parents[2], cursor, nil, nil, nil, nil, nil)
+				return page.Results, page.Cursor, err
+			},
+			func(item model.VpcSubnet) *string { return item.DisplayName })
+		if err != nil {
+			return err
+		}
+		return setLookupResult(d, subnet.Id, subnet.DisplayName, subnet.Description, subnet.Path)
+	}
+
 	objID := d.Get("id").(string)
 
 	if _, ok := cacheAwareDataSourceReadByID[model.VpcSubnet](d, m, connector, objID, resourceTypeVpcSubnet, model.VpcSubnetBindingType()); ok {
 		return nil
 	}
 
-	_, err := policyDataSourceResourceReadWithValidation(d, connector, getSessionContext(d, m), "VpcSubnet", nil, false)
+	_, err := policyDataSourceResourceReadWithValidation(d, connector, ctx, "VpcSubnet", nil, false)
 	if err != nil {
 		return err
 	}

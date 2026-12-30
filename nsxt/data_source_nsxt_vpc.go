@@ -5,6 +5,8 @@
 package nsxt
 
 import (
+	"fmt"
+
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/vmware/vsphere-automation-sdk-go/runtime/bindings"
 	"github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
@@ -30,6 +32,24 @@ func dataSourceNsxtVPC() *schema.Resource {
 
 func dataSourceNsxtVPCRead(d *schema.ResourceData, m interface{}) error {
 	connector := getPolicyConnector(m)
+	if isPolicyGlobalManager(m) {
+		ctx := getSessionContext(d, m)
+		if ctx.ProjectID == "" {
+			return fmt.Errorf("Global Manager VPC lookup requires a project ID")
+		}
+		vpcs := cliVpcsClient(ctx, connector)
+		obj, err := lookupPolicyObject(d, "Vpc",
+			func(id string) (model.Vpc, error) { return vpcs.Get(defaultOrgID, ctx.ProjectID, id) },
+			func(cursor *string) ([]model.Vpc, *string, error) {
+				page, err := vpcs.List(defaultOrgID, ctx.ProjectID, cursor, nil, nil, nil, nil, nil)
+				return page.Results, page.Cursor, err
+			}, func(item model.Vpc) *string { return item.DisplayName })
+		if err != nil {
+			return err
+		}
+		d.Set("short_id", obj.ShortId)
+		return setLookupResult(d, obj.Id, obj.DisplayName, obj.Description, obj.Path)
+	}
 	objID := d.Get("id").(string)
 	if obj, ok := cacheAwareDataSourceReadByID[model.Vpc](d, m, connector, objID, resourceTypeVpc, model.VpcBindingType()); ok {
 		d.Set("short_id", obj.ShortId)

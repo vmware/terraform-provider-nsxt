@@ -38,13 +38,14 @@ func resourceNsxtPolicyIPBlock() *schema.Resource {
 		},
 
 		Schema: map[string]*schema.Schema{
-			"nsx_id":       getNsxIDSchema(),
-			"path":         getPathSchema(),
-			"display_name": getDisplayNameSchema(),
-			"description":  getDescriptionSchema(),
-			"revision":     getRevisionSchema(),
-			"tag":          getTagsSchema(),
-			"context":      getContextSchema(false, false, false),
+			"policy_span_path": &policySpanPathSchema().Schema,
+			"nsx_id":           getNsxIDSchema(),
+			"path":             getPathSchema(),
+			"display_name":     getDisplayNameSchema(),
+			"description":      getDescriptionSchema(),
+			"revision":         getRevisionSchema(),
+			"tag":              getTagsSchema(),
+			"context":          getContextSchema(false, false, false),
 			"cidr": {
 				Type:         schema.TypeString,
 				Description:  "Network address and the prefix length which will be associated with a layer-2 broadcast domain",
@@ -123,11 +124,17 @@ func resourceNsxtPolicyIPBlockRead(d *schema.ResourceData, m interface{}) error 
 	setPolicyTagsInSchema(d, block.Tags)
 	d.Set("nsx_id", block.Id)
 	d.Set("path", block.Path)
+	d.Set("policy_span_path", block.PolicySpanPath)
 	d.Set("revision", block.Revision)
 	d.Set("visibility", block.Visibility)
 	if util.NsxVersionHigherOrEqual("9.1.0") {
-		if len(d.Get("cidrs").([]interface{})) > 0 {
-			d.Set("cidrs", block.Cidrs)
+		// A fresh import has no CIDR fields in state. Read the list when NSX
+		// returns it without a legacy CIDR, while preserving legacy state.
+		hasLegacyCIDR := d.Get("cidr").(string) != "" || (block.Cidr != nil && *block.Cidr != "")
+		if len(d.Get("cidrs").([]interface{})) > 0 || (!hasLegacyCIDR && len(block.Cidrs) > 0) {
+			if err := d.Set("cidrs", block.Cidrs); err != nil {
+				return err
+			}
 		}
 		d.Set("subnet_exclusive", block.SubnetExclusive)
 		d.Set("range", setAllocationRangeListInSchema(block.Ranges))
@@ -168,10 +175,14 @@ func resourceNsxtPolicyIPBlockCreate(d *schema.ResourceData, m interface{}) erro
 	ranges := getAllocationRangeListFromSchema(d.Get("range").([]interface{}))
 	excludedIPs := getAllocationRangeListFromSchema(d.Get("excluded_ips").([]interface{}))
 
+	if err := validatePolicySpanManager(d, m); err != nil {
+		return err
+	}
 	obj := model.IpAddressBlock{
-		DisplayName: &displayName,
-		Description: &description,
-		Tags:        tags,
+		PolicySpanPath: nullIfEmpty(d.Get("policy_span_path").(string)),
+		DisplayName:    &displayName,
+		Description:    &description,
+		Tags:           tags,
 	}
 	if len(visibility) > 0 {
 		obj.Visibility = &visibility
@@ -223,12 +234,16 @@ func resourceNsxtPolicyIPBlockUpdate(d *schema.ResourceData, m interface{}) erro
 	ranges := getAllocationRangeListFromSchema(d.Get("range").([]interface{}))
 	excludedIPs := getAllocationRangeListFromSchema(d.Get("excluded_ips").([]interface{}))
 
+	if err := validatePolicySpanManager(d, m); err != nil {
+		return err
+	}
 	obj := model.IpAddressBlock{
-		Id:          &id,
-		DisplayName: &displayName,
-		Description: &description,
-		Tags:        tags,
-		Revision:    &revision,
+		PolicySpanPath: nullIfEmpty(d.Get("policy_span_path").(string)),
+		Id:             &id,
+		DisplayName:    &displayName,
+		Description:    &description,
+		Tags:           tags,
+		Revision:       &revision,
 	}
 	if len(visibility) > 0 {
 		obj.Visibility = &visibility

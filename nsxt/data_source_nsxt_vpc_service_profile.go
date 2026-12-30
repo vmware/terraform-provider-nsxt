@@ -33,6 +33,31 @@ func dataSourceNsxtVpcServiceProfile() *schema.Resource {
 
 func dataSourceNsxtVpcServiceProfileRead(d *schema.ResourceData, m interface{}) error {
 	connector := getPolicyConnector(m)
+	if isPolicyGlobalManager(m) {
+		ctx := getSessionContext(d, m)
+		client := cliVpcServiceProfilesClient(ctx, connector)
+		if client == nil {
+			return policyResourceNotSupportedError()
+		}
+		profile, err := lookupPolicyObjectWithDefault(d, "VpcServiceProfile",
+			func(id string) (model.VpcServiceProfile, error) {
+				return client.Get(defaultOrgID, ctx.ProjectID, id)
+			},
+			func(cursor *string) ([]model.VpcServiceProfile, *string, error) {
+				page, err := client.List(defaultOrgID, ctx.ProjectID, cursor, nil, nil, nil, nil, nil)
+				return page.Results, page.Cursor, err
+			},
+			func(item model.VpcServiceProfile) *string { return item.DisplayName },
+			func(item model.VpcServiceProfile) *bool { return item.IsDefault })
+		if err != nil {
+			return err
+		}
+		if err := d.Set("is_default", profile.IsDefault); err != nil {
+			return err
+		}
+		return setLookupResult(d, profile.Id, profile.DisplayName, profile.Description, profile.Path)
+	}
+
 	// Using deprecated API because GetOk is not behaving as expected when is_default = "false".
 	// It does not return true for a key that's explicitly set to false.
 	value, defaultOK := d.GetOkExists("is_default")

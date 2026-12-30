@@ -6,9 +6,10 @@ description: A resource to configure Connectivity Profile for VPC.
 
 # nsxt_vpc_connectivity_profile
 
-This resource provides a method for the management of a Connectivity Profile for VPC.
+This resource manages a VPC connectivity profile in an NSX project.
 
-This resource is applicable to NSX Policy Manager and is supported with NSX 9.0.0 onwards.
+NSX Policy Manager supports this resource starting with NSX 9.0. Global Manager
+supports it starting with NSX 9.2 when FNS multitenancy is enabled.
 
 ## Example Usage
 
@@ -31,6 +32,31 @@ resource "nsxt_vpc_connectivity_profile" "test" {
 }
 ```
 
+## Global Manager Example
+
+Use a provider configured for Global Manager. Set the project context for both
+the profile and the transit gateway lookup to the same Global Manager project.
+This example assumes an existing project with ID `dev` and an existing transit
+gateway named `tgw1` in that project.
+
+```hcl
+data "nsxt_policy_transit_gateway" "gm" {
+  context {
+    project_id = "dev"
+  }
+  display_name = "tgw1"
+}
+
+resource "nsxt_vpc_connectivity_profile" "gm" {
+  context {
+    project_id = "dev"
+  }
+
+  display_name         = "profile1"
+  transit_gateway_path = data.nsxt_policy_transit_gateway.gm.path
+}
+```
+
 ## Argument Reference
 
 The following arguments are supported:
@@ -39,6 +65,8 @@ The following arguments are supported:
 * `description` - (Optional) Description of the resource.
 * `tag` - (Optional) A list of scope + tag pairs to associate with this resource.
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the resource.
+* `context` - (Required) Project context for the profile.
+    * `project_id` - (Required) ID of the project that owns the profile.
 * `transit_gateway_path` - (Required) Transit Gateway path.
 * `private_tgw_ip_blocks` - (Optional) Policy path of Private IP block
 * `external_ip_blocks` - (Optional) Policy path of External IP block
@@ -71,4 +99,10 @@ An existing object can be [imported][docs-import] into this resource, via the fo
 terraform import nsxt_vpc_connectivity_profile.test PATH
 ```
 
-The above command imports VpcConnectivityProfile named `test` with the NSX policy path `PATH`.
+Use the profile's NSX policy path as the import ID. For a profile managed through
+Global Manager, use the Global Manager provider configuration and the
+project-scoped policy path.
+
+```shell
+terraform import nsxt_vpc_connectivity_profile.gm /orgs/default/projects/dev/vpc-connectivity-profiles/profile-id
+```

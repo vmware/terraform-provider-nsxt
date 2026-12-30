@@ -35,13 +35,14 @@ var ipBlockQuotaIpBlockAddressTypeValues = []string{
 var ipBlockQuotaPathExample = getMultitenancyPathExample("/infra/limits/[limit]")
 
 var ipBlockQuotaSchema = map[string]*metadata.ExtendedSchema{
-	"nsx_id":       metadata.GetExtendedSchema(getNsxIDSchema()),
-	"path":         metadata.GetExtendedSchema(getPathSchema()),
-	"display_name": metadata.GetExtendedSchema(getDisplayNameSchema()),
-	"description":  metadata.GetExtendedSchema(getDescriptionSchema()),
-	"revision":     metadata.GetExtendedSchema(getRevisionSchema()),
-	"tag":          metadata.GetExtendedSchema(getTagsSchema()),
-	"context":      metadata.GetExtendedSchema(getContextSchema(false, false, false)),
+	"policy_span_path": policySpanPathSchema(),
+	"nsx_id":           metadata.GetExtendedSchema(getNsxIDSchema()),
+	"path":             metadata.GetExtendedSchema(getPathSchema()),
+	"display_name":     metadata.GetExtendedSchema(getDisplayNameSchema()),
+	"description":      metadata.GetExtendedSchema(getDescriptionSchema()),
+	"revision":         metadata.GetExtendedSchema(getRevisionSchema()),
+	"tag":              metadata.GetExtendedSchema(getTagsSchema()),
+	"context":          metadata.GetExtendedSchema(getContextSchema(false, false, false)),
 	"quota": {
 		Schema: schema.Schema{
 			Type:     schema.TypeList,
@@ -200,8 +201,7 @@ func resourceNsxtPolicyIpBlockQuotaCreate(d *schema.ResourceData, m interface{})
 		Tags:        tags,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, ipBlockQuotaSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, ipBlockQuotaSchema); err != nil {
 		return err
 	}
 
@@ -269,8 +269,7 @@ func resourceNsxtPolicyIpBlockQuotaUpdate(d *schema.ResourceData, m interface{})
 		Revision:    &revision,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, ipBlockQuotaSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, ipBlockQuotaSchema); err != nil {
 		return err
 	}
 
