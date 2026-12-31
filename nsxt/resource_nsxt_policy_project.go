@@ -46,7 +46,7 @@ func resourceNsxtPolicyProject() *schema.Resource {
 				raw := d.GetRawConfig()
 				newAttr := raw.GetAttr("default_span_path")
 
-				if newAttr.IsNull() {
+				if newAttr.IsNull() && !c.PolicyGlobalManager {
 					d.SetNew("default_span_path", c.DefaultSpanPath)
 					return nil
 				}
@@ -54,12 +54,13 @@ func resourceNsxtPolicyProject() *schema.Resource {
 			return nil
 		},
 		Schema: map[string]*schema.Schema{
-			"nsx_id":       getNsxIDSchema(),
-			"path":         getPathSchema(),
-			"display_name": getDisplayNameSchema(),
-			"description":  getDescriptionSchema(),
-			"revision":     getRevisionSchema(),
-			"tag":          getTagsSchema(),
+			"policy_span_path": &policySpanPathSchema().Schema,
+			"nsx_id":           getNsxIDSchema(),
+			"path":             getPathSchema(),
+			"display_name":     getDisplayNameSchema(),
+			"description":      getDescriptionSchema(),
+			"revision":         getRevisionSchema(),
+			"tag":              getTagsSchema(),
 			"short_id": {
 				Type:         schema.TypeString,
 				Optional:     true,
@@ -206,6 +207,12 @@ func resourceNsxtPolicyProjectExists(id string, connector client.Connector, isGl
 }
 
 func resourceNsxtPolicyProjectPatch(connector client.Connector, d *schema.ResourceData, m interface{}, id string) error {
+	if err := validatePolicySpanManager(d, m); err != nil {
+		return err
+	}
+	if _, configured := d.GetOk("default_security_profile"); configured && isPolicyGlobalManager(m) {
+		return fmt.Errorf("default_security_profile is not supported on Global Manager")
+	}
 	displayName := d.Get("display_name").(string)
 	description := d.Get("description").(string)
 	tags := getPolicyTagsFromSchema(d)
@@ -233,6 +240,7 @@ func resourceNsxtPolicyProjectPatch(connector client.Connector, d *schema.Resour
 	quotasList := getStringListFromSchemaList(d, "quotas")
 
 	obj := model.Project{
+		PolicySpanPath:     nullIfEmpty(d.Get("policy_span_path").(string)),
 		DisplayName:        &displayName,
 		Description:        &description,
 		Tags:               tags,
@@ -269,10 +277,12 @@ func resourceNsxtPolicyProjectPatch(connector client.Connector, d *schema.Resour
 			defaultSpanPath = m.(nsxtClients).DefaultSpanPath
 		}
 
-		spanReferences = append(spanReferences, model.SpanReference{
-			SpanPath:  &defaultSpanPath,
-			IsDefault: &isDefault,
-		})
+		if defaultSpanPath != "" || !isPolicyGlobalManager(m) {
+			spanReferences = append(spanReferences, model.SpanReference{
+				SpanPath:  &defaultSpanPath,
+				IsDefault: &isDefault,
+			})
+		}
 
 		spanRefs := d.Get("non_default_span_paths").([]interface{})
 		for _, spanRef := range spanRefs {
@@ -289,7 +299,9 @@ func resourceNsxtPolicyProjectPatch(connector client.Connector, d *schema.Resour
 			SpanReferences:  spanReferences,
 			ZoneExternalIds: zoneExternalIds,
 		}
-		obj.VpcDeploymentScope = &vpcDeploymentScope
+		if !isPolicyGlobalManager(m) || len(spanReferences) > 0 || len(zoneExternalIds) > 0 {
+			obj.VpcDeploymentScope = &vpcDeploymentScope
+		}
 
 		// Set id_suffix if provided
 		if idSuffix := d.Get("id_suffix").(string); idSuffix != "" {
@@ -299,7 +311,7 @@ func resourceNsxtPolicyProjectPatch(connector client.Connector, d *schema.Resour
 
 	log.Printf("[INFO] Patching Project with ID %s", id)
 
-	sessionContext := getSessionContext(d, m)
+	sessionContext := projectSessionContext(d, m)
 	client := cliProjectsClient(sessionContext, connector)
 	if client == nil {
 		return fmt.Errorf("unsupported client type")
@@ -309,7 +321,7 @@ func resourceNsxtPolicyProjectPatch(connector client.Connector, d *schema.Resour
 		return err
 	}
 
-	if d.HasChanges("default_security_profile") {
+	if !isPolicyGlobalManager(m) && d.HasChanges("default_security_profile") {
 		err = patchVpcSecurityProfile(d, connector, id)
 	}
 	return err
@@ -439,7 +451,7 @@ func resourceNsxtPolicyProjectRead(d *schema.ResourceData, m interface{}) error 
 	}
 
 	var obj model.Project
-	sessionContext := getSessionContext(d, m)
+	sessionContext := projectSessionContext(d, m)
 	client := cliProjectsClient(sessionContext, connector)
 	if client == nil {
 		return fmt.Errorf("unsupported client type")
@@ -456,6 +468,11 @@ func resourceNsxtPolicyProjectRead(d *schema.ResourceData, m interface{}) error 
 	d.Set("nsx_id", id)
 	d.Set("path", obj.Path)
 	d.Set("revision", obj.Revision)
+	if isPolicyGlobalManager(m) {
+		if err := d.Set("policy_span_path", obj.PolicySpanPath); err != nil {
+			return err
+		}
+	}
 
 	d.Set("short_id", obj.ShortId)
 	var siteInfosList []map[string]interface{}
@@ -468,9 +485,10 @@ func resourceNsxtPolicyProjectRead(d *schema.ResourceData, m interface{}) error 
 	d.Set("site_info", siteInfosList)
 	d.Set("tier0_gateway_paths", obj.Tier0s)
 
-	err = setVpcSecurityProfileInSchema(d, connector, id)
-	if err != nil {
-		return err
+	if !isPolicyGlobalManager(m) {
+		if err = setVpcSecurityProfileInSchema(d, connector, id); err != nil {
+			return err
+		}
 	}
 	d.Set("activate_default_dfw_rules", obj.ActivateDefaultDfwRules)
 	d.Set("external_ipv4_blocks", obj.ExternalIpv4Blocks)
@@ -490,7 +508,10 @@ func resourceNsxtPolicyProjectRead(d *schema.ResourceData, m interface{}) error 
 			var nonDefaultSpanPaths []interface{}
 			var defaultSpanRefs *string
 			for _, spanRef := range obj.VpcDeploymentScope.SpanReferences {
-				if *spanRef.IsDefault {
+				if spanRef.SpanPath == nil {
+					continue
+				}
+				if spanRef.IsDefault != nil && *spanRef.IsDefault {
 					defaultSpanRefs = spanRef.SpanPath
 				} else {
 					nonDefaultSpanPaths = append(nonDefaultSpanPaths, *spanRef.SpanPath)
@@ -527,7 +548,7 @@ func resourceNsxtPolicyProjectDelete(d *schema.ResourceData, m interface{}) erro
 	}
 
 	connector := getPolicyConnector(m)
-	sessionContext := getSessionContext(d, m)
+	sessionContext := projectSessionContext(d, m)
 	client := cliProjectsClient(sessionContext, connector)
 	if client == nil {
 		return fmt.Errorf("unsupported client type")

@@ -10,6 +10,8 @@ This resource provides a method for the management of a Share.
 This resource is applicable to NSX Policy Manager.
 This resource is supported with NSX 4.1.1 onwards.
 
+On Global Manager, shares reside under `/global-infra/shares`. Omit project context. Specify the consuming project path in `shared_with`.
+
 ## Example Usage
 
 ```hcl

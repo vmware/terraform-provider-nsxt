@@ -10,6 +10,8 @@ This data source provides information about a Route Controller on NSX.
 
 This data source is applicable to NSX Policy Manager.
 
+On Global Manager 9.2 or later, set `discovered_site_id` to read a site-owned object through `/discovered-sites`.
+
 ## Example Usage
 
 ```hcl
@@ -20,6 +22,7 @@ data "nsxt_policy_route_controller" "test" {
 
 ## Argument Reference
 
+* `discovered_site_id` - (Optional) Registered site ID for a read-only lookup. Requires Global Manager 9.2 or later.
 * `id` - (Optional) The ID of route controller to retrieve.
 * `display_name` - (Optional) The Display Name prefix of the route controller to retrieve.
 

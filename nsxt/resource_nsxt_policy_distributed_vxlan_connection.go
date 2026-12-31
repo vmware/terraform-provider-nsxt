@@ -22,12 +22,13 @@ import (
 var cliDistributedVxlanConnectionsClient = infra.NewDistributedVxlanConnectionsClient
 
 var distributedVxlanConnectionSchema = map[string]*metadata.ExtendedSchema{
-	"nsx_id":       metadata.GetExtendedSchema(getNsxIDSchema()),
-	"path":         metadata.GetExtendedSchema(getPathSchema()),
-	"display_name": metadata.GetExtendedSchema(getDisplayNameSchema()),
-	"description":  metadata.GetExtendedSchema(getDescriptionSchema()),
-	"revision":     metadata.GetExtendedSchema(getRevisionSchema()),
-	"tag":          metadata.GetExtendedSchema(getTagsSchema()),
+	"policy_span_path": policySpanPathSchema(),
+	"nsx_id":           metadata.GetExtendedSchema(getNsxIDSchema()),
+	"path":             metadata.GetExtendedSchema(getPathSchema()),
+	"display_name":     metadata.GetExtendedSchema(getDisplayNameSchema()),
+	"description":      metadata.GetExtendedSchema(getDescriptionSchema()),
+	"revision":         metadata.GetExtendedSchema(getRevisionSchema()),
+	"tag":              metadata.GetExtendedSchema(getTagsSchema()),
 	"connectivity_type": {
 		Schema: schema.Schema{
 			Type:         schema.TypeString,
@@ -78,7 +79,7 @@ var distributedVxlanConnectionSchema = map[string]*metadata.ExtendedSchema{
 	},
 }
 
-const distributedVxlanConnectionPathExample = "/infra/distributed-vxlan-connections/[connection]"
+const distributedVxlanConnectionPathExample = "/infra/distributed-vxlan-connections/[connection] or /global-infra/distributed-vxlan-connections/[connection]"
 
 func getDistributedVxlanConnectionRouteTargetSchema() *schema.Schema {
 	return &schema.Schema{
@@ -138,6 +139,9 @@ func resourceNsxtPolicyDistributedVxlanConnectionExists(id string, connector cli
 	var err error
 
 	sessionContext := utl.SessionContext{ClientType: utl.Local}
+	if isGlobalManager {
+		sessionContext.ClientType = utl.Global
+	}
 	client := cliDistributedVxlanConnectionsClient(sessionContext, connector)
 	if client == nil {
 		return false, fmt.Errorf("unsupported client type")
@@ -201,8 +205,7 @@ func resourceNsxtPolicyDistributedVxlanConnectionCreate(d *schema.ResourceData, 
 		Tags:        tags,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, distributedVxlanConnectionSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, distributedVxlanConnectionSchema); err != nil {
 		return err
 	}
 
@@ -281,8 +284,7 @@ func resourceNsxtPolicyDistributedVxlanConnectionUpdate(d *schema.ResourceData, 
 		Revision:    &revision,
 	}
 
-	elem := reflect.ValueOf(&obj).Elem()
-	if err := metadata.SchemaToStruct(elem, d, distributedVxlanConnectionSchema, "", nil); err != nil {
+	if err := applySpanAwareSchema(d, m, &obj, distributedVxlanConnectionSchema); err != nil {
 		return err
 	}
 

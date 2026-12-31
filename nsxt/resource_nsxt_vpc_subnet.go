@@ -863,7 +863,8 @@ func resourceNsxtVpcSubnetRead(d *schema.ResourceData, m interface{}) error {
 	}
 	var obj *model.VpcSubnet
 	var err error
-	if isCacheEnabledForRead(d, m) {
+	// The search cache cannot resolve GM Project paths.
+	if !isPolicyGlobalManager(m) && isCacheEnabledForRead(d, m) {
 		obj, _, _, err = CacheAwareResourceRead[model.VpcSubnet](
 			d,
 			m,

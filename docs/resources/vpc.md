@@ -10,6 +10,8 @@ This resource provides a method for the management of a VPC.
 
 This resource is applicable to NSX Policy Manager and is supported with NSX 9.0.0 onwards.
 
+Global Manager support is experimental and requires NSX 9.2.0 or later with FNS multitenancy enabled. Set `global_manager = true` on the provider. Specify the Global Manager project ID in the `context` block.
+
 ## Example Usage
 
 ```hcl
@@ -39,7 +41,7 @@ The following arguments are supported:
 * `tag` - (Optional) A list of scope + tag pairs to associate with this resource.
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the resource.
 * `private_ips` - (Optional) IP CIDRs to manage private IPv4 subnets.
-* `vpc_service_profile` - (Optional) The path of the configuration profile of the VPC services.
+* `vpc_service_profile` - The path of the VPC service profile. Required on Global Manager. Create a profile in the same project and set this argument to its path, for example `nsxt_vpc_service_profile.test.path`. Optional on Local Manager.
 * `load_balancer_vpc_endpoint` - (Optional) Configuration for Load Balancer Endpoint
     * `enabled` - (Optional) Flag to indicate whether support for load balancing is needed. Setting this flag to `true` causes allocation of private IPs from the private block associated with this VPC for the use of the load balancer.
 * `ip_address_type` - (Optional) This defines the IP address type that will be allocated for subnets.

@@ -15,6 +15,12 @@ In NSX 9.1 onwards, users can create and delete TGWs
 
 ## Example Usage
 
+For a Global Manager project, use NSX 9.2 or later with FNS multitenancy
+enabled and set `context.project_id` to the project ID. Include the discovered
+NetworkSpan in the project's deployment scope when using a cluster-based span.
+Inline `centralized_config`, `bgp_config`, `advanced_config`, and
+`redistribution_config` blocks are unavailable on Global Manager.
+
 ```hcl
 resource "nsxt_policy_transit_gateway" "test" {
   context {

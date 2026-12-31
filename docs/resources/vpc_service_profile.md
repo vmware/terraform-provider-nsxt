@@ -6,11 +6,13 @@ description: A resource to configure a VPC Service Profile.
 
 # nsxt_vpc_service_profile
 
-This resource provides a method for the management of a VPC Service Profile.
+This resource manages a VPC service profile in an NSX project.
 
-This resource is applicable to NSX Policy Manager and is supported with NSX 9.0.0 onwards. IPv6-related arguments (`dhcpv6_config`, `dns_forwarder_config`, `ipv6_profile_paths`, `service_subnet_cidrs`) require NSX 9.2.0 or later.
+NSX Policy Manager supports this resource starting with NSX 9.0. Global Manager
+supports it starting with NSX 9.2 when FNS multitenancy is enabled.
 
-The `dns_config` argument requires NSX 9.2.0 or higher.
+The `dhcpv6_config`, `dns_forwarder_config`, `ipv6_profile_paths`,
+`service_subnet_cidrs`, and `dns_config` arguments require NSX 9.2 or later.
 
 ## Example Usage
 
@@ -70,6 +72,26 @@ resource "nsxt_vpc_service_profile" "vpc1_service_profile" {
   dns_forwarder_config {
     log_level = "INFO"
   }
+}
+```
+
+## Global Manager Example
+
+Configure the NSX provider with `global_manager = true` and set
+`context.project_id` to the ID of an existing Global Manager project.
+This example creates a profile in the `dev` project and lets NSX supply
+the DHCP server defaults.
+
+```hcl
+resource "nsxt_vpc_service_profile" "gm" {
+  context {
+    project_id = "dev"
+  }
+
+  nsx_id       = "dev-services"
+  display_name = "Development services"
+
+  dhcp_config {}
 }
 ```
 
@@ -183,4 +205,10 @@ An existing object can be [imported][docs-import] into this resource, via the fo
 terraform import nsxt_vpc_service_profile.test PATH
 ```
 
-The above command imports VPC Service Profile named `test` with the NSX policy path `PATH`.
+For Global Manager, use the full project-scoped policy path. The following
+command imports the existing `dev-services` profile into the resource address
+from the Global Manager example.
+
+```shell
+terraform import nsxt_vpc_service_profile.gm /orgs/default/projects/dev/vpc-service-profiles/dev-services
+```

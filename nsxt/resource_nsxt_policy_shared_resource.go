@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"github.com/vmware/terraform-provider-nsxt/api/infra/shares"
+	"github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
 	"github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 )
 
@@ -77,12 +78,25 @@ func resourceNsxtPolicySharedResource() *schema.Resource {
 }
 
 func resourceNsxtPolicySharedResourceCreate(d *schema.ResourceData, m interface{}) error {
-	id := newUUID()
 
 	connector := getPolicyConnector(m)
 	sharePath := d.Get("share_path").(string)
 	shareID := getPolicyIDFromPath(sharePath)
 	context := getParentContext(d, m, sharePath)
+	id, err := getOrGenerateID(d, m, func(id string, conn client.Connector, _ bool) (bool, error) {
+		resources := cliSharedResourcesClient(context, conn)
+		if resources == nil {
+			return false, policyResourceNotSupportedError()
+		}
+		_, err := resources.Get(shareID, id)
+		if isNotFoundError(err) {
+			return false, nil
+		}
+		return err == nil, err
+	})
+	if err != nil {
+		return err
+	}
 	displayName := d.Get("display_name").(string)
 	description := d.Get("description").(string)
 	tags := getPolicyTagsFromSchema(d)
@@ -109,7 +123,10 @@ func resourceNsxtPolicySharedResourceCreate(d *schema.ResourceData, m interface{
 	}
 	obj.WithPermission = nullIfEmpty(permission)
 	client := cliSharedResourcesClient(context, connector)
-	err := client.Patch(shareID, id, obj)
+	if client == nil {
+		return policyResourceNotSupportedError()
+	}
+	err = client.Patch(shareID, id, obj)
 	if err != nil {
 		return handleCreateError("Shared Resource", id, err)
 	}
@@ -132,6 +149,9 @@ func resourceNsxtPolicySharedResourceRead(d *schema.ResourceData, m interface{})
 	shareID := getPolicyIDFromPath(sharePath)
 	context := getParentContext(d, m, sharePath)
 	client := cliSharedResourcesClient(context, connector)
+	if client == nil {
+		return policyResourceNotSupportedError()
+	}
 	obj, err := client.Get(shareID, id)
 	if err != nil {
 		return handleReadError(d, "Shared Resource", id, err)
@@ -189,6 +209,9 @@ func resourceNsxtPolicySharedResourceUpdate(d *schema.ResourceData, m interface{
 	}
 	obj.WithPermission = nullIfEmpty(permission)
 	client := cliSharedResourcesClient(context, connector)
+	if client == nil {
+		return policyResourceNotSupportedError()
+	}
 	err := client.Patch(shareID, id, obj)
 	if err != nil {
 		return handleCreateError("Shared Resource", id, err)
@@ -211,6 +234,9 @@ func resourceNsxtPolicySharedResourceDelete(d *schema.ResourceData, m interface{
 	connector := getPolicyConnector(m)
 	context := getParentContext(d, m, sharePath)
 	client := cliSharedResourcesClient(context, connector)
+	if client == nil {
+		return policyResourceNotSupportedError()
+	}
 	err := client.Delete(shareID, id)
 
 	if err != nil {

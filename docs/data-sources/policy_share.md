@@ -9,6 +9,8 @@ description: A Share data source.
 This data source provides information about a Share configured on NSX.
 This data source is applicable to NSX Policy Manager.
 
+On Global Manager, shares reside under `/global-infra/shares`. Omit project context.
+
 ## Example Usage
 
 ```hcl

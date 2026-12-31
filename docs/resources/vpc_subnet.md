@@ -9,6 +9,8 @@ description: A resource to configure a VpcSubnet.
 This resource provides a method for the management of a Vpc Subnet.
 
 This resource is applicable to NSX Policy Manager and is supported with NSX 9.0.0 onwards.
+Global Manager supports this resource starting with NSX 9.2 when FNS
+multitenancy is enabled.
 
 ## Example Usage
 
@@ -55,6 +57,27 @@ resource "nsxt_vpc_subnet" "test_private" {
 
 ~> **NOTE:** In some cases, subnet creation will depend on VPC attachment. If both resources are being created within same apply,
   explicit `depends_on` meta argument needs to be added to enforce this dependency.
+
+## Global Manager Example
+
+Configure the NSX provider with `global_manager = true`. Set
+`context.project_id` and `context.vpc_id` to the IDs of the existing Global
+Manager project and VPC. The private CIDR in this example comes from the
+VPC's private IP ranges.
+
+```hcl
+resource "nsxt_vpc_subnet" "gm" {
+  context {
+    project_id = "dev"
+    vpc_id     = "dev-vpc"
+  }
+
+  nsx_id       = "dev-subnet"
+  display_name = "Development subnet"
+  ip_addresses = ["192.168.55.0/26"]
+  access_mode  = "Private"
+}
+```
 
 ## Argument Reference
 
@@ -125,3 +148,10 @@ terraform import nsxt_vpc_subnet.test PATH
 ```
 
 The above command imports VpcSubnet named `test` with the policy path `PATH`.
+
+Use the full VPC-scoped policy path when importing a subnet through Global
+Manager.
+
+```shell
+terraform import nsxt_vpc_subnet.gm /orgs/default/projects/dev/vpcs/dev-vpc/subnets/dev-subnet
+```

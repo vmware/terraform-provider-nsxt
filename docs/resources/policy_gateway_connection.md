@@ -64,7 +64,38 @@ resource "nsxt_policy_gateway_connection" "test" {
 }
 ```
 
+## Global Manager example
+
+Experimental support requires NSX 9.2 or later with FNS multitenancy enabled.
+Configure the provider with `global_manager = true` and use the ingress FQDN for GM on VMSP.
+The Tier-0 belongs to the local site. Global Manager owns the connection and the project.
+
+```hcl
+data "nsxt_policy_tier0_gateway" "east" {
+  discovered_site_id = "east"
+  display_name       = "east-t0"
+}
+
+resource "nsxt_policy_span" "east" {
+  display_name = "east"
+  sites        = ["/global-infra/sites/east"]
+}
+
+resource "nsxt_policy_gateway_connection" "east" {
+  display_name     = "east-connection"
+  tier0_path       = data.nsxt_policy_tier0_gateway.east.path
+  policy_span_path = nsxt_policy_span.east.path
+}
+
+resource "nsxt_policy_project" "tenant" {
+  display_name             = "tenant"
+  tgw_external_connections = [nsxt_policy_gateway_connection.east.path]
+}
+```
+
 ## Argument Reference
+
+* `policy_span_path` - (Optional) Global Manager policy span path in the form `/global-infra/policy-spans/{id}`. Requires NSX 9.2 or later.
 
 The following arguments are supported:
 

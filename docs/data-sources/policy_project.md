@@ -9,6 +9,8 @@ description: Policy Project data source.
 This data source provides information about policy Project configured on NSX.
 This data source is applicable to NSX Policy Manager.
 
+Global Manager support is experimental and requires NSX 9.2.0 or later with FNS multitenancy enabled. Set `global_manager = true` on the provider.
+
 ## Example Usage
 
 ```hcl

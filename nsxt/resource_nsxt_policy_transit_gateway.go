@@ -691,6 +691,9 @@ func createChildOrgWithTransitGateway(orgID, projectID, tgwID string, tgw *model
 
 func resourceNsxtPolicyTransitGatewayCreate(d *schema.ResourceData, m interface{}) error {
 	connector := getPolicyConnector(m)
+	if err := validateGMTransitGatewayConfig(d, m); err != nil {
+		return err
+	}
 
 	id, err := getOrGenerateID2(d, m, resourceNsxtPolicyTransitGatewayExists)
 	if err != nil {
@@ -723,6 +726,14 @@ func resourceNsxtPolicyTransitGatewayCreate(d *schema.ResourceData, m interface{
 			return handleCreateError("TransitGateway", id, err)
 		}
 
+	}
+
+	if isPolicyGlobalManager(m) {
+		if err := patchGMTransitGateway(d, m, connector, id, obj); err != nil {
+			return handleCreateError("TransitGateway", id, err)
+		}
+		d.SetId(id)
+		return resourceNsxtPolicyTransitGatewayRead(d, m)
 	}
 
 	// Attach centralized_config and bgp_config as H-API children in the same creation transaction.
@@ -790,7 +801,7 @@ func resourceNsxtPolicyTransitGatewayRead(d *schema.ResourceData, m interface{})
 	parents := getVpcParentsFromContext(sessionContext)
 	var obj *model.TransitGateway
 	var err error
-	if isCacheEnabledForRead(d, m) {
+	if !isPolicyGlobalManager(m) && isCacheEnabledForRead(d, m) {
 		obj, _, _, err = CacheAwareResourceRead[model.TransitGateway](
 			d,
 			m,
@@ -847,6 +858,10 @@ func resourceNsxtPolicyTransitGatewayRead(d *schema.ResourceData, m interface{})
 			return handleReadError(d, "TransitGateway", id, err)
 		}
 		d.Set("span", span)
+	}
+
+	if isPolicyGlobalManager(m) {
+		return metadata.StructToSchema(reflect.ValueOf(obj).Elem(), d, transitGatewaySchema, "", nil)
 	}
 
 	// Read centralized config via H-API
@@ -921,6 +936,9 @@ func setSpanFromSchema(span *data.StructValue) (interface{}, error) {
 func resourceNsxtPolicyTransitGatewayUpdate(d *schema.ResourceData, m interface{}) error {
 
 	connector := getPolicyConnector(m)
+	if err := validateGMTransitGatewayConfig(d, m); err != nil {
+		return err
+	}
 
 	id := d.Id()
 	if id == "" {
@@ -956,6 +974,13 @@ func resourceNsxtPolicyTransitGatewayUpdate(d *schema.ResourceData, m interface{
 		if err != nil {
 			return handleUpdateError("TransitGateway", id, err)
 		}
+	}
+
+	if isPolicyGlobalManager(m) {
+		if err := patchGMTransitGateway(d, m, connector, id, obj); err != nil {
+			return handleUpdateError("TransitGateway", id, err)
+		}
+		return resourceNsxtPolicyTransitGatewayRead(d, m)
 	}
 
 	// When centralized_config or advanced_config changed, attach H-API children for same-transaction update
@@ -1112,6 +1137,17 @@ func resourceNsxtPolicyTransitGatewayDelete(d *schema.ResourceData, m interface{
 	sessionContext := getSessionContext(d, m)
 	parents := getVpcParentsFromContext(sessionContext)
 
+	if isPolicyGlobalManager(m) {
+		client := cliTransitGatewaysClient(sessionContext, connector)
+		if client == nil {
+			return policyResourceNotSupportedError()
+		}
+		if err := client.Delete(parents[0], parents[1], id); err != nil {
+			return handleDeleteError("TransitGateway", id, err)
+		}
+		return nil
+	}
+
 	orgRootClient := cliOrgRootClient(sessionContext, connector)
 	if orgRootClient == nil {
 		return policyResourceNotSupportedError()
@@ -1134,4 +1170,24 @@ func resourceNsxtPolicyTransitGatewayDelete(d *schema.ResourceData, m interface{
 	}
 	MarkPostWriteAndInvalidateCacheForResourceType(resourceTypeTransitGateway, CacheKeyForResourceID(resourceTypeTransitGateway, d), m)
 	return nil
+}
+
+func validateGMTransitGatewayConfig(d *schema.ResourceData, m interface{}) error {
+	if isPolicyGlobalManager(m) {
+		for _, key := range []string{"centralized_config", "bgp_config", "advanced_config", "redistribution_config"} {
+			if _, configured := d.GetOk(key); configured {
+				return fmt.Errorf("%s is not supported for Global Manager transit gateways", key)
+			}
+		}
+	}
+	return nil
+}
+
+func patchGMTransitGateway(d *schema.ResourceData, m interface{}, connector client.Connector, id string, obj model.TransitGateway) error {
+	ctx := getSessionContext(d, m)
+	client := cliTransitGatewaysClient(ctx, connector)
+	if client == nil {
+		return policyResourceNotSupportedError()
+	}
+	return client.Patch(defaultOrgID, ctx.ProjectID, id, obj)
 }

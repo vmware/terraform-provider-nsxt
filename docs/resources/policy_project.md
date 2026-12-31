@@ -10,6 +10,8 @@ This resource provides a method for the management of a Project.
 
 This resource is applicable to NSX Policy Manager.
 
+Global Manager support is experimental and requires NSX 9.2.0 or later with FNS multitenancy enabled. Set `global_manager = true` on the provider. Global Manager does not expose `default_security_profile` through this API. Omit that block. The provider does not infer a local default span on Global Manager.
+
 ## Example Usage
 
 ```hcl
@@ -30,6 +32,7 @@ The following arguments are supported:
 * `tag` - (Optional) A list of scope + tag pairs to associate with this resource.
 * `nsx_id` - (Optional) The NSX ID of this resource. If set, this ID will be used to create the resource.
 * `short_id` - (Optional) Defaults to id if id is less than equal to 8 characters or defaults to random generated id if not set.
+* `policy_span_path` - Policy path of the PolicySpan that controls the project's distribution, such as `/global-infra/policy-spans/london`. Required on Global Manager with FNS multitenancy on NSX 9.2 or later.
 * `activate_default_dfw_rules` - (Optional) By default, Project is created with default distributed firewall rules, this boolean flag allows to deactivate those default rules. If not set, the default rules are enabled. Available since NSX 4.2.0.
 * `site_info` - (Optional) Information related to sites applicable for given Project. For on-prem deployment, only 1 is allowed.
     * `edge_cluster_paths` - (Optional) The edge cluster on which the networking elements for the Org will be created.

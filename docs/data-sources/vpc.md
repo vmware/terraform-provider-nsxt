@@ -9,6 +9,8 @@ description: VPC data source.
 This data source provides information about VPC configured on NSX.
 This data source is applicable to NSX Policy Manager and is supported with NSX 9.0.0 onwards.
 
+Global Manager support is experimental and requires NSX 9.2.0 or later with FNS multitenancy enabled. Set `global_manager = true` on the provider. Specify the Global Manager project ID in the `context` block.
+
 ## Example Usage
 
 ```hcl

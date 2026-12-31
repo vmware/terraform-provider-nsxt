@@ -6,6 +6,8 @@ import (
 	"errors"
 
 	vapiProtocolClient_ "github.com/vmware/vsphere-automation-sdk-go/runtime/protocol/client"
+	client2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/global_infra"
+	model2 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt-gm/model"
 	client0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/infra"
 	model0 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/model"
 	client1 "github.com/vmware/vsphere-automation-sdk-go/services/nsxt/orgs/projects/infra"
@@ -22,6 +24,9 @@ func NewLimitsClient(sessionContext utl.SessionContext, connector vapiProtocolCl
 
 	case utl.Local:
 		client = client0.NewLimitsClient(connector)
+
+	case utl.Global:
+		client = client2.NewLimitsClient(connector)
 
 	case utl.Multitenancy:
 		client = client1.NewLimitsClient(connector)
@@ -45,6 +50,18 @@ func (c LimitClientContext) Get(limitIdParam string) (model0.Limit, error) {
 			return obj, err
 		}
 
+	case utl.Global:
+		client := c.Client.(client2.LimitsClient)
+		gmObj, err := client.Get(limitIdParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.LimitBindingType(), model0.LimitBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.Limit), nil
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.LimitsClient)
 		obj, err = client.Get(utl.DefaultOrgID, c.ProjectID, limitIdParam)
@@ -67,6 +84,15 @@ func (c LimitClientContext) Patch(limitIdParam string, limitParam model0.Limit) 
 		client := c.Client.(client0.LimitsClient)
 		_, err = client.Patch(limitIdParam, limitParam)
 
+	case utl.Global:
+		client := c.Client.(client2.LimitsClient)
+		converted, err := utl.ConvertModelBindingType(limitParam, model0.LimitBindingType(), model2.LimitBindingType())
+		if err != nil {
+			return err
+		}
+		_, err = client.Patch(limitIdParam, converted.(model2.Limit))
+		return err
+
 	case utl.Multitenancy:
 		client := c.Client.(client1.LimitsClient)
 		_, err = client.Patch(utl.DefaultOrgID, c.ProjectID, limitIdParam, limitParam)
@@ -84,6 +110,10 @@ func (c LimitClientContext) Delete(limitIdParam string) error {
 
 	case utl.Local:
 		client := c.Client.(client0.LimitsClient)
+		err = client.Delete(limitIdParam)
+
+	case utl.Global:
+		client := c.Client.(client2.LimitsClient)
 		err = client.Delete(limitIdParam)
 
 	case utl.Multitenancy:
@@ -105,6 +135,18 @@ func (c LimitClientContext) List(cursorParam *string, includeMarkForDeleteObject
 	case utl.Local:
 		client := c.Client.(client0.LimitsClient)
 		obj, err = client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, nil, pageSizeParam, sortAscendingParam, sortByParam)
+
+	case utl.Global:
+		client := c.Client.(client2.LimitsClient)
+		gmObj, err := client.List(cursorParam, nil, includeMarkForDeleteObjectsParam, includedFieldsParam, nil, pageSizeParam, sortAscendingParam, sortByParam)
+		if err != nil {
+			return obj, err
+		}
+		result, err := utl.ConvertModelBindingType(gmObj, model2.LimitListResultBindingType(), model0.LimitListResultBindingType())
+		if err != nil {
+			return obj, err
+		}
+		return result.(model0.LimitListResult), nil
 
 	case utl.Multitenancy:
 		client := c.Client.(client1.LimitsClient)
